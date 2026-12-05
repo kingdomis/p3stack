@@ -4,7 +4,15 @@ p3stack is [pstack](https://github.com/cursor/plugins/tree/main/pstack) by potet
 
 ## Install (per machine)
 
-From PowerShell in this checkout: `pwsh scripts/install-t3.ps1`. It runs a preflight first and changes nothing if any check fails. Then it:
+Install from a clone kept only for installing, such as `C:\dev\p3stack`. Never edit it or switch its branch, and do all development in a different clone. The installed copies point into the clone the installer ran from, so its working tree is what every running thread reads.
+
+```
+git clone https://github.com/kingdomis/p3stack.git C:\dev\p3stack
+cd C:\dev\p3stack
+pwsh scripts/install-t3.ps1
+```
+
+The installer runs a preflight first and changes nothing if any check fails. Then it:
 
 - links `%USERPROFILE%\.p3stack\tree` to `harness\t3-code` (a junction; every skill and brief uses that path)
 - installs the Claude Code plugin `p3stack` in `~/.claude` and in each enabled T3 Claude instance's config dir (Grok imports it from `~/.claude`)
@@ -12,18 +20,29 @@ From PowerShell in this checkout: `pwsh scripts/install-t3.ps1`. It runs a prefl
 
 Then, in each open T3 thread, use **Restart agent session** from the command palette (Ctrl+K). Run `setup-pstack` (`/p3stack:setup-pstack` on Claude) once per machine where you start a lead. It writes `~/.p3stack/pstack-models.md`.
 
+To move an install to another clone, first remove the `~/.p3stack/tree` junction (`[IO.Directory]::Delete("$env:USERPROFILE\.p3stack\tree")` removes only the link) and run `claude plugin marketplace remove p3stack` in each Claude config dir, which also uninstalls the plugin there. Then run the installer from the new clone. Until both are gone, its preflight refuses.
+
+## Deploy
+
+A merged PR reaches a machine only when you deploy it there. Do it when no p3stack run is dispatching, in the install clone:
+
+```
+git pull --ff-only
+pwsh scripts/install-t3.ps1
+```
+
+Then use **Restart agent session** in each open T3 thread.
+
 ## Upstream sync
 
-Don't sync while a p3stack run is active: `<p3stack>` is a junction into this working tree.
-
-Run the p3stack steps in **this checkout**: the one the installer registered (the `p3stack` marketplace and `~/.p3stack/tree` point at it). From another clone or worktree the installer's preflight refuses. Start from `main`, the branch that holds `harness/` (upstream's own `main` lives in `cursor/plugins`), with a clean tree. Run the commands in Git Bash or PowerShell 7 (Windows PowerShell 5.1 rejects `&&`).
+Run the sync in a development clone, not the install clone. Start from `main`, the branch that holds `harness/` (upstream's own `main` lives in `cursor/plugins`), with a clean tree. Run the commands in Git Bash or PowerShell 7 (Windows PowerShell 5.1 rejects `&&`).
 
 ```
 # in a cursor/plugins clone (e.g. %TEMP%\p3stack-split)
 git fetch origin && git checkout origin/main
 git subtree split --prefix=pstack -b pstack-upstream
 git diff <generatorCommit>..origin/main -- scripts/generate-pstack-harness-trees.mjs   # upstream generator changes to port by hand
-# in this p3stack checkout, on main, clean
+# in a p3stack development clone, on main, clean
 git fetch <split-clone-path> pstack-upstream
 git checkout -b sync/upstream-<date>
 git merge --no-ff --no-commit FETCH_HEAD      # to back out: git merge --abort, git checkout main, git branch -D sync/upstream-<date>
@@ -38,7 +57,7 @@ git commit                                 # one merge commit: upstream, provena
 git push -u origin sync/upstream-<date>
 gh pr create --base main --title "sync: upstream pstack <upstream-sha>"   # merge with "Create a merge commit"
 git checkout main && git pull --ff-only && git branch -d sync/upstream-<date> && git push origin --delete sync/upstream-<date>
-pwsh scripts/install-t3.ps1                # preflight, junction, Claude plugin per config dir, Codex junctions, Antigravity copies
+# then deploy it (see Deploy): in the install clone, git pull --ff-only and pwsh scripts/install-t3.ps1
 grok inspect --json                        # after a version bump: p3stack's path must end in the new version
 ```
 
@@ -50,7 +69,7 @@ The `t3/upstream.json` fields:
 - `splitCommit`: `git rev-parse MERGE_HEAD`.
 - `generatorCommit`: the `cursor/plugins` commit whose generator you reviewed (`git log -1 --format=%H origin/main -- scripts/generate-pstack-harness-trees.mjs`), whether or not anything needed porting.
 
-`<splitCommit>` and `<generatorCommit>` in the commands are the values before you update them. Review against `MERGE_HEAD`, which stays fixed while the merge is open; `FETCH_HEAD` changes with any later fetch. If upstream changed only its generator, the split is unchanged and the merge says "Already up to date": port the change by hand on a branch from `main`, update `generatorCommit`, regenerate, commit it as fork work, and land it through a PR the same way. Then use **Restart agent session** in each open T3 thread.
+`<splitCommit>` and `<generatorCommit>` in the commands are the values before you update them. Review against `MERGE_HEAD`, which stays fixed while the merge is open; `FETCH_HEAD` changes with any later fetch. If upstream changed only its generator, the split is unchanged and the merge says "Already up to date": port the change by hand on a branch from `main`, update `generatorCommit`, regenerate, commit it as fork work, and land it through a PR the same way. Then deploy it.
 
 The generator fails when a Cursor term it knows has no adapter text, and when `pstackVersion` doesn't match `plugin.json`. It can't see a new Cursor term or a changed spawn behavior, so the diff review step is not optional. Conflicts land only in `README.md` (an edit next to the banner) and in any upstream `.gitattributes`, `.claude-plugin/`, `AGENTS.md` or `CLAUDE.md`. `harness/` is never in the split; always regenerate it. After a version bump, Claude Code keeps the old version's folder under `plugins/cache/p3stack/p3stack/` in each Claude config dir; `installed_plugins.json` names only the new one. Once `grok inspect --json` shows the new version, delete the old folders.
 
@@ -58,7 +77,7 @@ The generator fails when a Cursor term it knows has no adapter text, and when `p
 
 - Never edit an upstream-owned file except the README banner. Fork content lives in new files: `docs/harness/t3-code.md`, `t3/**`, `scripts/*t3*`, `FORK.md`, `AGENTS.md`, `CLAUDE.md`, `.gitattributes`, `.claude-plugin/marketplace.json`. Never hand-edit `harness/`.
 - Commit messages: `t3: …` for fork work, `sync: upstream pstack <upstream-sha>` for merges.
-- Keep the branch that holds `harness/` checked out in this checkout. The junction follows the working tree, so do other work in a separate worktree.
+- The install clone stays on `main` with a clean tree. Develop in another clone or a worktree of one.
 - The local `/build-plan/` line in `.gitignore` belongs in `.git/info/exclude`, so `.gitignore` stays upstream's.
 
 ## Things to know
