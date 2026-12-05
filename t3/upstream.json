@@ -1,7 +1,7 @@
 {
-  "pstackVersion": "0.15.48",
-  "cursorPluginsCommit": "9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc",
-  "splitCommit": "3431628d879a42e1234c54b7d6b111fec9b729b9",
+  "pstackVersion": "0.15.51",
+  "cursorPluginsCommit": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb",
+  "splitCommit": "8f59e98e88c938113ce4d31ac5d2455858b73ccc",
   "generatorCommit": "1b800800583ee8ff7f2676caf7a5cb7f0804be85",
   "generator": "scripts/generate-pstack-harness-trees.mjs"
 }
