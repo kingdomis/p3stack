@@ -102,18 +102,31 @@ if (untracked.length > 0) fail(untracked.map((path) => `${path} is untracked. Co
 
 const index = indexEntries(["."]);
 const tracked = nulList(git(["ls-files", "-z", "--", ...SOURCES]));
-// A fork-owned skill in t3/skills/<name>/ renders as skills/<name>/. Each entry there must be a folder with a
-// SKILL.md and no symlinks, and its name must not be one upstream uses in any letter case (Windows checkouts
-// fold case).
+// A fork-owned skill in t3/skills/<name>/ renders as skills/<name>/. Each entry there must be a validly named
+// folder with a SKILL.md, holding only regular files in the index and on disk, and its name must not be one
+// upstream uses in any letter case (Windows checkouts fold case).
 const isFork = (path) => path.startsWith(`${FORK_SKILLS}/`);
 const treePath = (path) => (isFork(path) ? `skills/${path.slice(FORK_SKILLS.length + 1)}` : path);
 const forkPaths = tracked.filter(isFork);
 const forkNames = [...new Set(forkPaths.map((path) => path.split("/")[2]))];
 const upstreamEntries = new Set(tracked.filter((path) => path.startsWith("skills/")).map((path) => path.split("/")[1].toLowerCase()));
+const notRegular = [];
+const scanFork = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    const stat = lstatSync(full);
+    if (stat.isDirectory()) scanFork(full);
+    else if (!stat.isFile() || stat.nlink > 1) notRegular.push(full.slice(PSTACK.length + 1).replaceAll("\\", "/"));
+  }
+};
+if (lstatSync(join(PSTACK, FORK_SKILLS), { throwIfNoEntry: false })?.isSymbolicLink()) notRegular.push(FORK_SKILLS);
+else if (existsSync(join(PSTACK, FORK_SKILLS))) scanFork(join(PSTACK, FORK_SKILLS));
 const forkProblems = [
+  ...forkNames.filter((name) => !SKILL_NAME.test(name) || name.length > 64).map((name) => `${FORK_SKILLS}/${name} is not lowercase words joined by hyphens, at most 64 characters`),
   ...forkNames.filter((name) => upstreamEntries.has(name.toLowerCase())).map((name) => `${FORK_SKILLS}/${name} has the name of an upstream skills/ entry. Rename the fork-owned one.`),
   ...forkNames.filter((name) => !forkPaths.includes(`${FORK_SKILLS}/${name}/SKILL.md`)).map((name) => `${FORK_SKILLS}/${name} is not a skill folder with a SKILL.md`),
-  ...forkPaths.filter((path) => index.get(path)?.mode === "120000").map((path) => `${path} is a symlink. Fork-owned skills hold only real files.`),
+  ...forkPaths.filter((path) => !["100644", "100755"].includes(index.get(path)?.mode)).map((path) => `${path} is not a regular file in the index (mode ${index.get(path)?.mode}).`),
+  ...notRegular.map((path) => `${path} is a symlink, junction, hard link or special file on disk. Fork-owned skills hold only real files.`),
 ];
 if (forkProblems.length > 0) fail(forkProblems);
 const sources = new Map();
@@ -121,6 +134,19 @@ for (const path of [...tracked, ADAPTER, "README.md", "LICENSE"]) {
   if (!existsSync(join(PSTACK, path))) fail([`${path} is in the source list but missing from the working tree`]);
   sources.set(treePath(path), { ...read(path, index.get(path)?.mode === "100755"), fork: isFork(path) });
 }
+// Two sources whose tree paths differ only in letter case would overwrite each other on a Windows checkout.
+const folded = new Map();
+const caseClashes = [];
+for (const path of sources.keys()) {
+  const parts = path.split("/");
+  for (let i = 1; i <= parts.length; i++) {
+    const prefix = parts.slice(0, i).join("/");
+    const other = folded.get(prefix.toLowerCase());
+    if (other !== undefined && other !== prefix) caseClashes.push(`${prefix} and ${other} differ only in letter case`);
+    folded.set(prefix.toLowerCase(), prefix);
+  }
+}
+if (caseClashes.length > 0) fail([...new Set(caseClashes)]);
 const text = (path) => sources.get(path).bytes.toString("utf8");
 
 const skills = [...new Set([...sources.keys()].filter((path) => /^skills\/[^/]+\/SKILL\.md$/.test(path)).map((path) => path.split("/")[1]))].sort();
@@ -276,14 +302,21 @@ function resolve(from, href) {
   return existsSync(join(PSTACK, path)) ? path : undefined;
 }
 
-// A fork-owned file's relative links, inline and reference-style, that don't land on a file or folder in the tree.
-const REFERENCE = /^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)/gm;
+// A fork-owned file's relative links, inline (with an optional title or <...> destination) and reference-style,
+// that don't land on a file or folder inside the tree. Fenced code and code spans are not links; footnotes are
+// skipped; a root-relative "/..." link has no meaning in an installed skill, so it counts as dead.
+const FORK_LINK = /\]\(\s*(<[^>\n]*>|[^)\s]+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?\s*\)/g;
+const REFERENCE = /^ {0,3}\[(?!\^)[^\]]+\]:[ \t]*(<[^>\n]*>|\S+)/gm;
+const FENCE = /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm;
 function forkDeadLinks(from, body, files) {
-  return [...body.matchAll(LINK), ...body.matchAll(REFERENCE)].map(([, href]) => href).filter((href) => {
-    const target = href.replace(/[#?].*/, "");
+  const prose = body.replace(FENCE, "").replace(/`[^`\n]*`/g, "");
+  return [...prose.matchAll(FORK_LINK), ...prose.matchAll(REFERENCE)].map(([, href]) => href).filter((href) => {
+    let target = href.replace(/^<|>$/g, "").replace(/[#?].*/, "");
     if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return false;
+    try { target = decodeURIComponent(target); } catch {}
+    if (target.startsWith("/")) return true;
     const path = posix.join(posix.dirname(from), target).replace(/\/$/, "");
-    return path === "." || path.startsWith("../") || path === ".." || !has(files, path);
+    return path === "." || path === ".." || path.startsWith("../") || !has(files, path);
   });
 }
 
