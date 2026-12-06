@@ -305,7 +305,7 @@ function resolve(from, href) {
 }
 
 // A fork-owned file's relative links, inline (with an optional title or <...> destination) and reference-style,
-// that don't land on a file or folder inside the tree. Fenced code and code spans are not links; footnotes are
+// that don't land on a file or folder under the tree's skills/. Fenced code and code spans are not links; footnotes are
 // skipped; a root-relative "/..." link has no meaning in an installed skill, so it counts as dead.
 const FORK_LINK = /\]\(\s*(<[^>\n]*>|[^)\s]+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?\s*\)/g;
 const REFERENCE = /^ {0,3}\[(?!\^)[^\]]+\]:[ \t]*(<[^>\n]*>|\S+)/gm;
@@ -318,7 +318,8 @@ function forkDeadLinks(from, body, files) {
     try { target = decodeURIComponent(target); } catch {}
     if (target.startsWith("/")) return true;
     const path = posix.join(posix.dirname(from), target).replace(/\/$/, "");
-    return path === "." || path === ".." || path.startsWith("../") || !has(files, path);
+    // Codex junctions and Antigravity copies install only skills/<name>, so a link must not leave skills/.
+    return !path.startsWith("skills/") || !has(files, path);
   });
 }
 
@@ -361,7 +362,7 @@ for (const [path, entry] of files) {
   if (!path.endsWith(".md")) continue;
   if (entry.fork) {
     for (const href of forkDeadLinks(path, entry.bytes.toString("utf8"), files)) {
-      dangling.push(`${FORK_SKILLS}/${path.slice("skills/".length)} links to ${href}, which is not in the tree`);
+      dangling.push(`${FORK_SKILLS}/${path.slice("skills/".length)} links to ${href}, which is not a file under the tree's skills/`);
     }
     continue;
   }
