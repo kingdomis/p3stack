@@ -31,7 +31,7 @@ const README = `# p3stack harness tree
 
 This folder is generated from \`skills\`, \`${FORK_SKILLS}\`, \`agents\`, \`${GUIDE}\`, \`${ADAPTER}\`, \`README.md\`, \`LICENSE\`, and \`plugin.json\`. Do not edit it by hand.
 
-\`${TREE}/\` is the T3 Code plugin root. Claude Code installs it as the \`p3stack\` plugin, and \`scripts/install-t3.ps1\` links it at \`${P3STACK}\` for Codex, Grok, and Antigravity. A relative link to a pstack file that the tree leaves out points at that file in upstream pstack on GitHub \`main\` instead. Links in fork-owned skills from \`${FORK_SKILLS}\` must stay inside the tree.
+\`${TREE}/\` is the T3 Code plugin root. Claude Code installs it as the \`p3stack\` plugin, and \`scripts/install-t3.ps1\` links it at \`${P3STACK}\` for Codex, Grok, and Antigravity. A relative link to a pstack file that the tree leaves out points at that file in upstream pstack on GitHub \`main\` instead. Links in fork-owned skills from \`${FORK_SKILLS}\` must land on a file under the tree's \`skills/\`.
 
 After editing those sources, run \`${COMMAND}\` from the repository root and commit the result.
 `;
