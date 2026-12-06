@@ -2,8 +2,9 @@
 // p3stack: generates harness/t3-code, the T3 Code plugin tree.
 // Forked from cursor/plugins scripts/generate-pstack-harness-trees.mjs (commit in t3/upstream.json).
 // Changes from upstream: repo-root sources from `git ls-files`, CRLF normalized on read, modes from the
-// git index, synthesized p3stack manifests, the `gemini-` term, an index-aware `--check`, and fork-owned skills
-// from t3/skills, which render into the tree's skills/ next to upstream's.
+// git index, synthesized p3stack manifests, the `gemini-` term, an index-aware `--check`, fork-owned skills
+// from t3/skills, and cursor-team-kit skills vendored byte-identical in t3/team-kit/skills. Both render into the
+// tree's skills/ next to upstream's.
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -17,7 +18,10 @@ const TREE = "t3-code";
 const ADAPTER = "docs/harness/t3-code.md";
 const GUIDE = "docs/guide";
 const FORK_SKILLS = "t3/skills";
-const SOURCES = ["skills", FORK_SKILLS, "agents", GUIDE];
+const TEAM_KIT = "t3/team-kit";
+const TEAM_KIT_SKILLS = `${TEAM_KIT}/skills`;
+const TEAM_KIT_LICENSE = `${TEAM_KIT}/LICENSE`;
+const SOURCES = ["skills", FORK_SKILLS, TEAM_KIT, "agents", GUIDE];
 const MANIFESTS = ["plugin.json", ".claude-plugin/plugin.json"];
 const MARKETPLACE = ".claude-plugin/marketplace.json";
 const UPSTREAM = "t3/upstream.json";
@@ -29,9 +33,9 @@ const P3STACK_WIN = "%USERPROFILE%\\.p3stack\\tree";
 const LINK = /\]\(([^)\s]+)\)/g;
 const README = `# p3stack harness tree
 
-This folder is generated from \`skills\`, \`${FORK_SKILLS}\`, \`agents\`, \`${GUIDE}\`, \`${ADAPTER}\`, \`README.md\`, \`LICENSE\`, and \`plugin.json\`. Do not edit it by hand.
+This folder is generated from \`skills\`, \`${FORK_SKILLS}\`, \`${TEAM_KIT}\`, \`agents\`, \`${GUIDE}\`, \`${ADAPTER}\`, \`README.md\`, \`LICENSE\`, and \`plugin.json\`. Do not edit it by hand.
 
-\`${TREE}/\` is the T3 Code plugin root. Claude Code installs it as the \`p3stack\` plugin, and \`scripts/install-t3.ps1\` links it at \`${P3STACK}\` for Codex, Grok, and Antigravity. A relative link to a pstack file that the tree leaves out points at that file in upstream pstack on GitHub \`main\` instead. Links in fork-owned skills from \`${FORK_SKILLS}\` must land on a file under the tree's \`skills/\`.
+\`${TREE}/\` is the T3 Code plugin root. Claude Code installs it as the \`p3stack\` plugin, and \`scripts/install-t3.ps1\` links it at \`${P3STACK}\` for Codex, Grok, and Antigravity. A relative link to a pstack file that the tree leaves out points at that file in upstream pstack on GitHub \`main\` instead. Links in fork-owned skills from \`${FORK_SKILLS}\` and in cursor-team-kit skills from \`${TEAM_KIT_SKILLS}\` must land on a file under the tree's \`skills/\`. \`LICENSE-cursor-team-kit\` is cursor-team-kit's license.
 
 After editing those sources, run \`${COMMAND}\` from the repository root and commit the result.
 `;
@@ -105,10 +109,19 @@ const tracked = nulList(git(["ls-files", "-z", "--", ...SOURCES]));
 // A fork-owned skill in t3/skills/<name>/ renders as skills/<name>/. Each entry there must be a validly named
 // folder with a SKILL.md, holding only regular files in the index and on disk, and its name must not be one
 // upstream uses in any letter case (Windows checkouts fold case).
+// cursor-team-kit skills in t3/team-kit/skills/<name>/ render as skills/<name>/ the same way, under the same checks, but
+// are upstream files: byte-identical to cursor-team-kit, checked for Cursor names like pstack's own skills.
 const isFork = (path) => path.startsWith(`${FORK_SKILLS}/`);
-const treePath = (path) => (isFork(path) ? `skills/${path.slice(FORK_SKILLS.length + 1)}` : path);
-const forkPaths = tracked.filter(isFork);
-const forkNames = [...new Set(forkPaths.map((path) => path.split("/")[2]))];
+const isTeamKit = (path) => path.startsWith(`${TEAM_KIT}/`);
+const treePath = (path) =>
+  isFork(path) ? `skills/${path.slice(FORK_SKILLS.length + 1)}`
+  : path.startsWith(`${TEAM_KIT_SKILLS}/`) ? `skills/${path.slice(TEAM_KIT_SKILLS.length + 1)}`
+  : path === TEAM_KIT_LICENSE ? "LICENSE-cursor-team-kit" : path;
+const ownerOf = (path) => (isFork(path) ? FORK_SKILLS : TEAM_KIT_SKILLS);
+const forkPaths = tracked.filter((path) => isFork(path) || path.startsWith(`${TEAM_KIT_SKILLS}/`));
+const forkNames = [...new Set(forkPaths.map((path) => `${ownerOf(path)}/${path.slice(ownerOf(path).length + 1).split("/")[0]}`))];
+const strayTeamKit = tracked.filter((path) => isTeamKit(path) && path !== TEAM_KIT_LICENSE && !path.startsWith(`${TEAM_KIT_SKILLS}/`));
+const baseName = (dir) => dir.split("/").pop();
 const upstreamEntries = new Set(tracked.filter((path) => path.startsWith("skills/")).map((path) => path.split("/")[1].toLowerCase()));
 const notRegular = [];
 const scanFork = (dir) => {
@@ -119,22 +132,31 @@ const scanFork = (dir) => {
     else if (!stat.isFile() || stat.nlink > 1) notRegular.push(full.slice(PSTACK.length + 1).replaceAll("\\", "/"));
   }
 };
-const forkLinked = ["t3", FORK_SKILLS].filter((dir) => lstatSync(join(PSTACK, dir), { throwIfNoEntry: false })?.isSymbolicLink());
+const forkLinked = ["t3", FORK_SKILLS, TEAM_KIT, TEAM_KIT_SKILLS].filter((dir) => lstatSync(join(PSTACK, dir), { throwIfNoEntry: false })?.isSymbolicLink());
 if (forkLinked.length > 0) notRegular.push(...forkLinked);
-else if (existsSync(join(PSTACK, FORK_SKILLS))) scanFork(join(PSTACK, FORK_SKILLS));
+else for (const dir of [FORK_SKILLS, TEAM_KIT]) if (existsSync(join(PSTACK, dir))) scanFork(join(PSTACK, dir));
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
+const seenNames = new Map();
+const nameClashes = [];
+for (const dir of forkNames) {
+  const other = seenNames.get(baseName(dir).toLowerCase());
+  if (other) nameClashes.push(`${dir} and ${other} have the same skill name. Rename one.`);
+  seenNames.set(baseName(dir).toLowerCase(), dir);
+}
 const forkProblems = [
-  ...forkNames.filter((name) => !SKILL_NAME.test(name) || name.length > 64 || WINDOWS_RESERVED.test(name)).map((name) => `${FORK_SKILLS}/${name} is not lowercase words joined by hyphens, at most 64 characters, and not a Windows device name`),
-  ...forkNames.filter((name) => upstreamEntries.has(name.toLowerCase())).map((name) => `${FORK_SKILLS}/${name} has the name of an upstream skills/ entry. Rename the fork-owned one.`),
-  ...forkNames.filter((name) => !forkPaths.includes(`${FORK_SKILLS}/${name}/SKILL.md`)).map((name) => `${FORK_SKILLS}/${name} is not a skill folder with a SKILL.md`),
-  ...forkPaths.filter((path) => !["100644", "100755"].includes(index.get(path)?.mode)).map((path) => `${path} is not a regular file in the index (mode ${index.get(path)?.mode}).`),
-  ...notRegular.map((path) => `${path} is a symlink, junction, hard link or special file on disk. Fork-owned skills hold only real files.`),
+  ...forkNames.filter((dir) => !SKILL_NAME.test(baseName(dir)) || baseName(dir).length > 64 || WINDOWS_RESERVED.test(baseName(dir))).map((dir) => `${dir} is not lowercase words joined by hyphens, at most 64 characters, and not a Windows device name`),
+  ...forkNames.filter((dir) => upstreamEntries.has(baseName(dir).toLowerCase())).map((dir) => `${dir} has the name of an upstream skills/ entry. Rename the fork-owned one, or drop the cursor-team-kit one.`),
+  ...nameClashes,
+  ...forkNames.filter((dir) => !forkPaths.includes(`${dir}/SKILL.md`)).map((dir) => `${dir} is not a skill folder with a SKILL.md`),
+  ...[...forkPaths, ...tracked.filter(isTeamKit)].filter((path) => !["100644", "100755"].includes(index.get(path)?.mode)).map((path) => `${path} is not a regular file in the index (mode ${index.get(path)?.mode}).`),
+  ...strayTeamKit.map((path) => `${path} is not cursor-team-kit's LICENSE or a skill. ${TEAM_KIT} holds only those.`),
+  ...notRegular.map((path) => `${path} is a symlink, junction, hard link or special file on disk. Fork-owned and cursor-team-kit skills hold only real files.`),
 ];
 if (forkProblems.length > 0) fail(forkProblems);
 const sources = new Map();
 for (const path of [...tracked, ADAPTER, "README.md", "LICENSE"]) {
   if (!existsSync(join(PSTACK, path))) fail([`${path} is in the source list but missing from the working tree`]);
-  sources.set(treePath(path), { ...read(path, index.get(path)?.mode === "100755"), fork: isFork(path) });
+  sources.set(treePath(path), { ...read(path, index.get(path)?.mode === "100755"), fork: isFork(path), teamKit: isTeamKit(path) });
 }
 // Two sources whose tree paths differ only in letter case would overwrite each other on a Windows checkout.
 const folded = new Map();
@@ -153,7 +175,10 @@ const text = (path) => sources.get(path).bytes.toString("utf8");
 
 const skills = [...new Set([...sources.keys()].filter((path) => /^skills\/[^/]+\/SKILL\.md$/.test(path)).map((path) => path.split("/")[1]))].sort();
 const isForkSkill = (skill) => sources.get(`skills/${skill}/SKILL.md`).fork;
-const sourceOf = (skill) => (isForkSkill(skill) ? FORK_SKILLS : "skills") + `/${skill}`;
+const sourceOf = (skill) => {
+  const { fork, teamKit } = sources.get(`skills/${skill}/SKILL.md`);
+  return (fork ? FORK_SKILLS : teamKit ? TEAM_KIT_SKILLS : "skills") + `/${skill}`;
+};
 
 // Fork-owned skills are written for T3 Code, so they carry no Cursor names to map and get no adapter line.
 function classify(skill) {
@@ -287,6 +312,9 @@ const manifest = {
   license: upstream.license,
   keywords: [...upstream.keywords, "t3code"],
 };
+const hasTeamKit = tracked.some(isTeamKit);
+if (hasTeamKit && !/^[0-9a-f]{40}$/.test(provenance.teamKitCommit ?? "")) problems.push(`${UPSTREAM} needs teamKitCommit, the cursor/plugins commit ${TEAM_KIT} was copied from`);
+if (hasTeamKit && !tracked.includes(TEAM_KIT_LICENSE)) problems.push(`${TEAM_KIT_LICENSE} is missing. cursor-team-kit's MIT license travels with its skills.`);
 if (provenance.pstackVersion !== upstream.version) problems.push(`${UPSTREAM} pstackVersion ${provenance.pstackVersion} is not plugin.json version ${upstream.version}`);
 const entries = marketplace.plugins ?? [];
 if (marketplace.name !== manifest.name) problems.push(`${MARKETPLACE} name ${JSON.stringify(marketplace.name)} is not ${manifest.name}`);
@@ -341,8 +369,8 @@ function render() {
   for (const [path, entry] of files) {
     if (!path.endsWith(".md")) continue;
     const body = entry.bytes.toString("utf8").replace(LINK, (link, href) => {
-      // Upstream pstack on GitHub has no fork-owned files, so a fork-owned file's links are never rewritten.
-      if (entry.fork) return link;
+      // Upstream pstack on GitHub has no fork-owned or cursor-team-kit files, so their links are never rewritten.
+      if (entry.fork || entry.teamKit) return link;
       const target = resolve(path, href);
       // A fork-owned file is not in upstream pstack either; leave the link for the dangling check to report.
       if (!target || target.split("/")[0] === ".." || has(files, target) || target.startsWith(`${FORK_SKILLS}/`)) return link;
@@ -360,9 +388,10 @@ const dangling = [];
 for (const [path, entry] of files) {
   rendered.set(`${TREE}/${path}`, entry);
   if (!path.endsWith(".md")) continue;
-  if (entry.fork) {
+  if (entry.fork || entry.teamKit) {
     for (const href of forkDeadLinks(path, entry.bytes.toString("utf8"), files)) {
-      dangling.push(`${FORK_SKILLS}/${path.slice("skills/".length)} links to ${href}, which is not a file under the tree's skills/`);
+      const owner = entry.fork ? FORK_SKILLS : path.startsWith("skills/") ? TEAM_KIT_SKILLS : TEAM_KIT;
+      dangling.push(`${owner}/${path.replace(/^skills\//, "")} links to ${href}, which is not a file under the tree's skills/`);
     }
     continue;
   }

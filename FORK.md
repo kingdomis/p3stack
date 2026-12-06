@@ -1,6 +1,6 @@
 # p3stack fork notes
 
-p3stack is [pstack](https://github.com/cursor/plugins/tree/main/pstack) by poteto (Lauren Tan), ported to run from T3 Code threads on Windows. Upstream skill files stay byte-identical. The port is an adapter (`docs/harness/t3-code.md`) plus a generated plugin tree (`harness/t3-code/`), the same pattern upstream uses for Claude Code. License: MIT, unchanged (`LICENSE`).
+p3stack is [pstack](https://github.com/cursor/plugins/tree/main/pstack) by poteto (Lauren Tan), ported to run from T3 Code threads on Windows. Upstream skill files, pstack's and the three it uses from `cursor-team-kit`, stay byte-identical. The port is an adapter (`docs/harness/t3-code.md`) plus a generated plugin tree (`harness/t3-code/`), the same pattern upstream uses for Claude Code. License: MIT, unchanged (`LICENSE`).
 
 ## Install (per machine)
 
@@ -68,6 +68,7 @@ The `t3/upstream.json` fields:
 - `cursorPluginsCommit`: the last `cursor/plugins` commit that touches `pstack/` (`git log -1 --format=%H origin/main -- pstack`).
 - `splitCommit`: `git rev-parse MERGE_HEAD`.
 - `generatorCommit`: the `cursor/plugins` commit whose generator you reviewed (`git log -1 --format=%H origin/main -- scripts/generate-pstack-harness-trees.mjs`), whether or not anything needed porting.
+- `teamKitCommit`: the `cursor/plugins` commit that `t3/team-kit/` was copied from (see cursor-team-kit skills).
 
 `<splitCommit>` and `<generatorCommit>` in the commands are the values before you update them. Review against `MERGE_HEAD`, which stays fixed while the merge is open; `FETCH_HEAD` changes with any later fetch. If upstream changed only its generator, the split is unchanged and the merge says "Already up to date": port the change by hand on a branch from `main`, update `generatorCommit`, regenerate, commit it as fork work, and land it through a PR the same way. Then deploy it.
 
@@ -79,9 +80,27 @@ A skill that exists only in p3stack lives in `t3/skills/<name>/`, a folder with 
 
 - `poteto-crews`: run a project as the foreman of crew threads, each a T3 thread in poteto-mode that builds one piece and opens one PR. Only the owner starts it: `/p3stack:poteto-crews` in Claude, `/poteto-crews` at the start of the message in Grok Build; on Codex or Antigravity, tell the thread to read `~/.p3stack/tree/skills/poteto-crews/SKILL.md` and follow it. Its state lives in `~/.p3stack/crews/<folder name>-<path hash>/`. To change its saved settings, in the foreman's thread add `settings` after the skill's name (`/p3stack:poteto-crews settings` on Claude, `/poteto-crews settings` on Grok Build, or after the read-the-file sentence on Codex and Antigravity), or ask in plain words. `settings model`, `settings review`, `settings reviewers`, `settings pr` or `settings proof` ask one part. Each question shows the saved value. Started in another thread, it offers to take over as foreman first.
 
+## cursor-team-kit skills
+
+pstack's poteto-mode calls three skills from Cursor's `cursor-team-kit` plugin, in the same `cursor/plugins` repo: `deslop` before every commit, and `control-ui` and `control-cli` for evidence when shipping a UI or CLI. p3stack carries them byte-identical in `t3/team-kit/skills/<name>/`, with the kit's MIT license in `t3/team-kit/LICENSE` (rendered as the tree's `LICENSE-cursor-team-kit`). The generator renders them into the tree's `skills/` and checks them like pstack's own skills, and the adapter's "cursor-team-kit skills" section maps them to T3 Code and Windows. Never edit them; the generator refuses a name that clashes with a pstack or fork-owned skill.
+
+To update them, in the `cursor/plugins` clone from Upstream sync (Git Bash), on a branch of a p3stack development clone:
+
+```
+git diff <teamKitCommit>..origin/main -- cursor-team-kit/LICENSE cursor-team-kit/skills/deslop cursor-team-kit/skills/control-ui cursor-team-kit/skills/control-cli
+# review the change against the adapter's cursor-team-kit rows, then copy each changed file with upstream's exact bytes:
+git show origin/main:cursor-team-kit/<path> > <p3stack-clone>/t3/team-kit/<path>
+git log -1 --format=%H origin/main -- cursor-team-kit   # the new teamKitCommit
+# in the p3stack clone: set teamKitCommit, git add t3, regenerate and --check, then check each file is byte-identical:
+git rev-parse :t3/team-kit/<path>                        # must equal, in the cursor/plugins clone:
+git rev-parse origin/main:cursor-team-kit/<path>
+```
+
+Land it through a PR, then deploy it. To carry another team-kit skill, copy its folder the same way and add an adapter row if it needs one.
+
 ## Conventions
 
-- Never edit an upstream-owned file except the README banner. Fork content lives in new files: `docs/harness/t3-code.md`, `t3/**`, `scripts/*t3*`, `FORK.md`, `AGENTS.md`, `CLAUDE.md`, `.gitattributes`, `.claude-plugin/marketplace.json`. Never hand-edit `harness/`.
+- Never edit an upstream-owned file except the README banner. `t3/team-kit/` is upstream-owned. Fork content lives in new files: `docs/harness/t3-code.md`, `t3/**` (except `t3/team-kit/`), `scripts/*t3*`, `FORK.md`, `AGENTS.md`, `CLAUDE.md`, `.gitattributes`, `.claude-plugin/marketplace.json`. Never hand-edit `harness/`.
 - Commit messages: `t3: …` for fork work, `sync: upstream pstack <upstream-sha>` for merges.
 - The install clone stays on `main` with a clean tree. Develop in another clone or a worktree of one.
 - The local `/build-plan/` line in `.gitignore` belongs in `.git/info/exclude`, so `.gitignore` stays upstream's.
