@@ -89,7 +89,7 @@ A skill that exists only in p3stack lives in `t3/skills/<name>/`, a folder with 
 ## Things to know
 
 - Codex has no `disable-model-invocation`, so it can auto-trigger p3stack skills with generic names such as `tdd`, `why`, or `teach`. Antigravity and Grok Build in T3 hide skills marked `disable-model-invocation` from the model (seen 2026-12-05). In none of the three did `/p3stack:<skill>` load the skill's text. A bare `/<skill>` at the start of the message loads it in Grok Build, but not in Codex or Antigravity (seen 2026-12-06). A prompt that must work on any of them tells the thread to read `~/.p3stack/tree/skills/<skill>/SKILL.md`, as poteto-crews' crew prompts do.
-- T3's Grok Build runs on the `cursor` driver, and `delegate_task` rejects the retired `grok` driver. It offers `grok-4.7` with a `fastMode` switch, so the adapter maps upstream's `grok-4.7-build-fast` to `grok-4.7` with `fastMode:true`.
+- T3's Grok Build runs on the `cursor` driver, and `delegate_task` rejects the retired `grok` driver. It offers `grok-4.7` with a `fastMode` switch, so the adapter maps the Models table's `grok-4.7-build-fast` to `grok-4.7` with `fastMode:true`.
 - Plain Claude Code on `~/.claude`, plain Grok, plain Codex, and plain Antigravity also load p3stack. The 23 skills that carry the generated adapter line send them to the adapter, which stops outside T3; `poteto-crews` stops on its own when T3's tools are missing. Upstream `pstack` can't be installed in the same Claude config dir; the installer refuses.
 - Antigravity's skills are copies, so a skill edit reaches it only after an installer run.
 - Seat worktrees and their `t3/<slug>` branches remain after a run settles. T3's opt-in Storage cleanup removes the worktrees.
