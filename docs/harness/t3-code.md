@@ -336,7 +336,7 @@ A worktree seat leaves its `t3/<slug>` branch and its worktree under `~/.t3/work
 
 ## Cursor-only features
 
-T3 Code has no Cursor Automations, Bugbot, Cursor cloud agents, Cursor's built-in PR tool, Cursor babysit, `/loop`, Custom Modes, or Cursor plugins such as `cursor-team-kit`. When a step needs one, put one line in your reply, `Skipped in T3 Code: <step>. <reason>.`, then go on to the next step. Do not stop, ask, or retry. When a later step needs what the skipped step made, leave a placeholder and name it in the line.
+T3 Code has no Cursor Automations, Bugbot, Cursor cloud agents, Cursor's built-in PR tool, Cursor babysit, `/loop`, Custom Modes, or Cursor plugins such as `cursor-team-kit`, apart from the three team-kit skills p3stack carries (next section). When a step needs one, put one line in your reply, `Skipped in T3 Code: <step>. <reason>.`, then go on to the next step. Do not stop, ask, or retry. When a later step needs what the skipped step made, leave a placeholder and name it in the line.
 
 | Cursor | T3 Code |
 | --- | --- |
@@ -347,5 +347,14 @@ T3 Code has no Cursor Automations, Bugbot, Cursor cloud agents, Cursor's built-i
 | The Babysit playbook, Cursor's babysit skill, `watch-pr` | Skipped in v1. Write the line. |
 | The Autonomous run playbook's `/loop` wake and other unattended wakes | Skipped in v1. Write the line. |
 | The Worktree cleanup playbook and `worktree-audit.sh` | Skipped in v1 (they read Cursor transcripts and force-remove worktrees). T3 settlement and Storage cleanup handle seat worktrees. |
-| `/deslop`, `control-ui`, `control-cli` from `cursor-team-kit` | Skip with the line. For `control-ui`, T3's `preview_*` tools can drive a web UI when the step needs evidence. |
 | Custom Modes, Plan Mode, `/loop` (in poteto-help) | Not in T3. A long-lived T3 thread holds a standing task. p3stack seats never use plan mode. |
+
+## cursor-team-kit skills
+
+p3stack carries three `cursor-team-kit` skills, byte-identical to upstream, next to pstack's in `<p3stack>/skills/`. Where poteto-help, the README or the guide say to install `cursor-team-kit` for them, p3stack already has them. When a skill says to run one "from `cursor-team-kit`", read `<p3stack>/skills/<name>/SKILL.md` and follow it, with these notes. To start one yourself: `/p3stack:<name>` on Claude, `/<name>` on Grok Build, or tell a Codex or Antigravity thread to read that file.
+
+| Cursor | T3 Code |
+| --- | --- |
+| `/deslop` from `cursor-team-kit` | p3stack's `deslop`. Its "diff against main" is everything your branch changes, uncommitted work included, against its base as a remote ref: `git diff $(git merge-base origin/main HEAD)` with your base for `origin/main`. A local `main` may be stale or missing in a worktree. |
+| `control-ui` from `cursor-team-kit` | p3stack's `control-ui`. Use the skill's Playwright or CDP probe. T3's `preview_*` tools are only for when the user's request asks for browser work or names a page; close any tab you open. Write screenshots to `%TEMP%` or your scratch folder, not `/tmp`. |
+| `control-cli` from `cursor-team-kit` | p3stack's `control-cli`. Its `tmux` and Python `pty` recipes are Unix-only, and Git Bash has neither. On Windows, use WSL when the CLI runs there; otherwise drive it with a Node probe on `node-pty` (ConPTY) if the repo has it, or, for a CLI that isn't a full-screen terminal UI, plain piped stdin and stdout. If none fits, write `Skipped in T3 Code: control-cli. <reason>.` and go on. |
