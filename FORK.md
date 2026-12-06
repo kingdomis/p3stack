@@ -77,7 +77,7 @@ The generator fails when a Cursor term it knows has no adapter text, and when `p
 
 A skill that exists only in p3stack lives in `t3/skills/<name>/`, a folder with a `SKILL.md` and no symlinks. The generator renders it into the tree's `skills/<name>/` next to upstream's skills, and the installer handles it like any other skill. It is written for T3 Code, so the generator skips the Cursor-term check and adds no adapter line. The generator refuses a fork-owned skill whose name an upstream skill already uses, in any letter case, so an upstream sync that adds a skill with that name fails loudly; rename the fork-owned one. Relative links in a fork-owned skill must land on a file under the tree's `skills/`, because Codex and Antigravity install only the skill folders; the generator fails on one that doesn't. Point at anything else with a `~/.p3stack/tree/...` path in code font.
 
-- `poteto-crews`: run a project as the foreman of crew threads, each a T3 thread in poteto-mode that builds one piece and opens one PR. Only the owner starts it: `/p3stack:poteto-crews` in Claude; on Codex, Antigravity or Grok, tell the thread to read `~/.p3stack/tree/skills/poteto-crews/SKILL.md` and follow it. Its state lives in `~/.p3stack/crews/<folder name>-<path hash>/`.
+- `poteto-crews`: run a project as the foreman of crew threads, each a T3 thread in poteto-mode that builds one piece and opens one PR. Only the owner starts it: `/p3stack:poteto-crews` in Claude, `/poteto-crews` at the start of the message in Grok Build; on Codex or Antigravity, tell the thread to read `~/.p3stack/tree/skills/poteto-crews/SKILL.md` and follow it. Its state lives in `~/.p3stack/crews/<folder name>-<path hash>/`.
 
 ## Conventions
 
@@ -88,7 +88,8 @@ A skill that exists only in p3stack lives in `t3/skills/<name>/`, a folder with 
 
 ## Things to know
 
-- Codex has no `disable-model-invocation`, so it can auto-trigger p3stack skills with generic names such as `tdd`, `why`, or `teach`. Antigravity and Grok in T3 hide skills marked `disable-model-invocation` from the model (seen 2026-12-05). In none of the three did `/p3stack:poteto-mode` load the skill's text; a prompt that needs such a skill tells them to read `~/.p3stack/tree/skills/<skill>/SKILL.md`, as poteto-crews' crew prompts do.
+- Codex has no `disable-model-invocation`, so it can auto-trigger p3stack skills with generic names such as `tdd`, `why`, or `teach`. Antigravity and Grok Build in T3 hide skills marked `disable-model-invocation` from the model (seen 2026-12-05). In none of the three did `/p3stack:<skill>` load the skill's text. A bare `/<skill>` at the start of the message loads it in Grok Build, but not in Codex or Antigravity (seen 2026-12-06). A prompt that must work on any of them tells the thread to read `~/.p3stack/tree/skills/<skill>/SKILL.md`, as poteto-crews' crew prompts do.
+- T3's Grok Build runs on the `cursor` driver, and `delegate_task` rejects the retired `grok` driver. It offers `grok-4.7` with a `fastMode` switch, so the adapter maps upstream's `grok-4.7-build-fast` to `grok-4.7` with `fastMode:true`.
 - Plain Claude Code on `~/.claude`, plain Grok, plain Codex, and plain Antigravity also load p3stack. The 23 skills that carry the generated adapter line send them to the adapter, which stops outside T3; `poteto-crews` stops on its own when T3's tools are missing. Upstream `pstack` can't be installed in the same Claude config dir; the installer refuses.
 - Antigravity's skills are copies, so a skill edit reaches it only after an installer run.
 - Seat worktrees and their `t3/<slug>` branches remain after a run settles. T3's opt-in Storage cleanup removes the worktrees.
