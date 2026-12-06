@@ -233,7 +233,7 @@ if (Get-Command grok -ErrorAction SilentlyContinue) {
     foreach ($skill in $inspect.skills | Where-Object { $_.name -in $skills }) {
       $source = "$($skill.source.path)"
       if ($source -notmatch '\\plugins\\cache\\p3stack\\') {
-        $warnings.Add("Grok skill $($skill.name) from $source shadows p3stack's; in Grok use p3stack:$($skill.name)")
+        $warnings.Add("Grok skill $($skill.name) from $source shadows p3stack's; in Grok Build, tell the thread to read ~/.p3stack/tree/skills/$($skill.name)/SKILL.md")
       }
     }
   } catch { $warnings.Add("grok inspect --json failed: $($_.Exception.Message)") }
