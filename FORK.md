@@ -73,6 +73,12 @@ The `t3/upstream.json` fields:
 
 The generator fails when a Cursor term it knows has no adapter text, and when `pstackVersion` doesn't match `plugin.json`. It can't see a new Cursor term or a changed spawn behavior, so the diff review step is not optional. Conflicts land only in `README.md` (an edit next to the banner) and in any upstream `.gitattributes`, `.claude-plugin/`, `AGENTS.md` or `CLAUDE.md`. `harness/` is never in the split; always regenerate it. After a version bump, Claude Code keeps the old version's folder under `plugins/cache/p3stack/p3stack/` in each Claude config dir; `installed_plugins.json` names only the new one. Once `grok inspect --json` shows the new version, delete the old folders.
 
+## Fork-owned skills
+
+A skill that exists only in p3stack lives in `t3/skills/<name>/`, a folder with a `SKILL.md` and no symlinks. The generator renders it into the tree's `skills/<name>/` next to upstream's skills, and the installer handles it like any other skill. It is written for T3 Code, so the generator skips the Cursor-term check and adds no adapter line. The generator refuses a fork-owned skill whose name an upstream skill already uses, in any letter case, so an upstream sync that adds a skill with that name fails loudly; rename the fork-owned one. Relative links in a fork-owned skill must land on a file under the tree's `skills/`, because Codex and Antigravity install only the skill folders; the generator fails on one that doesn't. Point at anything else with a `~/.p3stack/tree/...` path in code font.
+
+- `poteto-crews`: run a project as the foreman of crew threads, each a T3 thread in poteto-mode that builds one piece and opens one PR. Only the owner starts it: `/p3stack:poteto-crews` in Claude; on Codex, Antigravity or Grok, tell the thread to read `~/.p3stack/tree/skills/poteto-crews/SKILL.md` and follow it. Its state lives in `~/.p3stack/crews/<folder name>-<path hash>/`.
+
 ## Conventions
 
 - Never edit an upstream-owned file except the README banner. Fork content lives in new files: `docs/harness/t3-code.md`, `t3/**`, `scripts/*t3*`, `FORK.md`, `AGENTS.md`, `CLAUDE.md`, `.gitattributes`, `.claude-plugin/marketplace.json`. Never hand-edit `harness/`.
@@ -82,7 +88,7 @@ The generator fails when a Cursor term it knows has no adapter text, and when `p
 
 ## Things to know
 
-- Codex and Antigravity have no `disable-model-invocation`, so they can auto-trigger p3stack skills with generic names such as `tdd`, `why`, or `teach`.
-- Plain Claude Code on `~/.claude`, plain Grok, plain Codex, and plain Antigravity also load p3stack. Its 22 flagged skills send them to the adapter, which stops outside T3. Upstream `pstack` can't be installed in the same Claude config dir; the installer refuses.
+- Codex has no `disable-model-invocation`, so it can auto-trigger p3stack skills with generic names such as `tdd`, `why`, or `teach`. Antigravity and Grok in T3 hide skills marked `disable-model-invocation` from the model (seen 2026-12-05). In none of the three did `/p3stack:poteto-mode` load the skill's text; a prompt that needs such a skill tells them to read `~/.p3stack/tree/skills/<skill>/SKILL.md`, as poteto-crews' crew prompts do.
+- Plain Claude Code on `~/.claude`, plain Grok, plain Codex, and plain Antigravity also load p3stack. The 23 skills that carry the generated adapter line send them to the adapter, which stops outside T3; `poteto-crews` stops on its own when T3's tools are missing. Upstream `pstack` can't be installed in the same Claude config dir; the installer refuses.
 - Antigravity's skills are copies, so a skill edit reaches it only after an installer run.
 - Seat worktrees and their `t3/<slug>` branches remain after a run settles. T3's opt-in Storage cleanup removes the worktrees.

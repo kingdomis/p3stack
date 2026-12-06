@@ -2,7 +2,8 @@
 // p3stack: generates harness/t3-code, the T3 Code plugin tree.
 // Forked from cursor/plugins scripts/generate-pstack-harness-trees.mjs (commit in t3/upstream.json).
 // Changes from upstream: repo-root sources from `git ls-files`, CRLF normalized on read, modes from the
-// git index, synthesized p3stack manifests, the `gemini-` term, and an index-aware `--check`.
+// git index, synthesized p3stack manifests, the `gemini-` term, an index-aware `--check`, and fork-owned skills
+// from t3/skills, which render into the tree's skills/ next to upstream's.
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -15,7 +16,8 @@ const OUT = "harness";
 const TREE = "t3-code";
 const ADAPTER = "docs/harness/t3-code.md";
 const GUIDE = "docs/guide";
-const SOURCES = ["skills", "agents", GUIDE];
+const FORK_SKILLS = "t3/skills";
+const SOURCES = ["skills", FORK_SKILLS, "agents", GUIDE];
 const MANIFESTS = ["plugin.json", ".claude-plugin/plugin.json"];
 const MARKETPLACE = ".claude-plugin/marketplace.json";
 const UPSTREAM = "t3/upstream.json";
@@ -27,9 +29,9 @@ const P3STACK_WIN = "%USERPROFILE%\\.p3stack\\tree";
 const LINK = /\]\(([^)\s]+)\)/g;
 const README = `# p3stack harness tree
 
-This folder is generated from \`skills\`, \`agents\`, \`${GUIDE}\`, \`${ADAPTER}\`, \`README.md\`, \`LICENSE\`, and \`plugin.json\`. Do not edit it by hand.
+This folder is generated from \`skills\`, \`${FORK_SKILLS}\`, \`agents\`, \`${GUIDE}\`, \`${ADAPTER}\`, \`README.md\`, \`LICENSE\`, and \`plugin.json\`. Do not edit it by hand.
 
-\`${TREE}/\` is the T3 Code plugin root. Claude Code installs it as the \`p3stack\` plugin, and \`scripts/install-t3.ps1\` links it at \`${P3STACK}\` for Codex, Grok, and Antigravity. A relative link to a pstack file that the tree leaves out points at that file in upstream pstack on GitHub \`main\` instead.
+\`${TREE}/\` is the T3 Code plugin root. Claude Code installs it as the \`p3stack\` plugin, and \`scripts/install-t3.ps1\` links it at \`${P3STACK}\` for Codex, Grok, and Antigravity. A relative link to a pstack file that the tree leaves out points at that file in upstream pstack on GitHub \`main\` instead. Links in fork-owned skills from \`${FORK_SKILLS}\` must land on a file under the tree's \`skills/\`.
 
 After editing those sources, run \`${COMMAND}\` from the repository root and commit the result.
 `;
@@ -100,16 +102,62 @@ if (untracked.length > 0) fail(untracked.map((path) => `${path} is untracked. Co
 
 const index = indexEntries(["."]);
 const tracked = nulList(git(["ls-files", "-z", "--", ...SOURCES]));
+// A fork-owned skill in t3/skills/<name>/ renders as skills/<name>/. Each entry there must be a validly named
+// folder with a SKILL.md, holding only regular files in the index and on disk, and its name must not be one
+// upstream uses in any letter case (Windows checkouts fold case).
+const isFork = (path) => path.startsWith(`${FORK_SKILLS}/`);
+const treePath = (path) => (isFork(path) ? `skills/${path.slice(FORK_SKILLS.length + 1)}` : path);
+const forkPaths = tracked.filter(isFork);
+const forkNames = [...new Set(forkPaths.map((path) => path.split("/")[2]))];
+const upstreamEntries = new Set(tracked.filter((path) => path.startsWith("skills/")).map((path) => path.split("/")[1].toLowerCase()));
+const notRegular = [];
+const scanFork = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    const stat = lstatSync(full);
+    if (stat.isDirectory()) scanFork(full);
+    else if (!stat.isFile() || stat.nlink > 1) notRegular.push(full.slice(PSTACK.length + 1).replaceAll("\\", "/"));
+  }
+};
+const forkLinked = ["t3", FORK_SKILLS].filter((dir) => lstatSync(join(PSTACK, dir), { throwIfNoEntry: false })?.isSymbolicLink());
+if (forkLinked.length > 0) notRegular.push(...forkLinked);
+else if (existsSync(join(PSTACK, FORK_SKILLS))) scanFork(join(PSTACK, FORK_SKILLS));
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
+const forkProblems = [
+  ...forkNames.filter((name) => !SKILL_NAME.test(name) || name.length > 64 || WINDOWS_RESERVED.test(name)).map((name) => `${FORK_SKILLS}/${name} is not lowercase words joined by hyphens, at most 64 characters, and not a Windows device name`),
+  ...forkNames.filter((name) => upstreamEntries.has(name.toLowerCase())).map((name) => `${FORK_SKILLS}/${name} has the name of an upstream skills/ entry. Rename the fork-owned one.`),
+  ...forkNames.filter((name) => !forkPaths.includes(`${FORK_SKILLS}/${name}/SKILL.md`)).map((name) => `${FORK_SKILLS}/${name} is not a skill folder with a SKILL.md`),
+  ...forkPaths.filter((path) => !["100644", "100755"].includes(index.get(path)?.mode)).map((path) => `${path} is not a regular file in the index (mode ${index.get(path)?.mode}).`),
+  ...notRegular.map((path) => `${path} is a symlink, junction, hard link or special file on disk. Fork-owned skills hold only real files.`),
+];
+if (forkProblems.length > 0) fail(forkProblems);
 const sources = new Map();
 for (const path of [...tracked, ADAPTER, "README.md", "LICENSE"]) {
   if (!existsSync(join(PSTACK, path))) fail([`${path} is in the source list but missing from the working tree`]);
-  sources.set(path, read(path, index.get(path)?.mode === "100755"));
+  sources.set(treePath(path), { ...read(path, index.get(path)?.mode === "100755"), fork: isFork(path) });
 }
+// Two sources whose tree paths differ only in letter case would overwrite each other on a Windows checkout.
+const folded = new Map();
+const caseClashes = [];
+for (const path of sources.keys()) {
+  const parts = path.split("/");
+  for (let i = 1; i <= parts.length; i++) {
+    const prefix = parts.slice(0, i).join("/");
+    const other = folded.get(prefix.toLowerCase());
+    if (other !== undefined && other !== prefix) caseClashes.push(`${prefix} and ${other} differ only in letter case`);
+    folded.set(prefix.toLowerCase(), prefix);
+  }
+}
+if (caseClashes.length > 0) fail([...new Set(caseClashes)]);
 const text = (path) => sources.get(path).bytes.toString("utf8");
 
-const skills = [...new Set(tracked.filter((path) => /^skills\/[^/]+\/SKILL\.md$/.test(path)).map((path) => path.split("/")[1]))].sort();
+const skills = [...new Set([...sources.keys()].filter((path) => /^skills\/[^/]+\/SKILL\.md$/.test(path)).map((path) => path.split("/")[1]))].sort();
+const isForkSkill = (skill) => sources.get(`skills/${skill}/SKILL.md`).fork;
+const sourceOf = (skill) => (isForkSkill(skill) ? FORK_SKILLS : "skills") + `/${skill}`;
 
+// Fork-owned skills are written for T3 Code, so they carry no Cursor names to map and get no adapter line.
 function classify(skill) {
+  if (isForkSkill(skill)) return { usesCursorNames: new Set(), wrap: false };
   const others = skills.filter((name) => name !== skill).join("|");
   const route = new RegExp(`the \\*\\*(?<bold>${others})\\*\\* skill|\`/(?<command>${others})\``, "g");
   const linksToSkill = (line, name) => line.includes(`(../${name}/`);
@@ -133,8 +181,8 @@ for (const [skill, { usesCursorNames, wrap }] of classes) {
   for (const key of usesCursorNames) users.set(key, [...(users.get(key) ?? []), skill]);
   const frontmatter = text(`skills/${skill}/SKILL.md`).match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
   const name = frontmatter.match(/^name:(.*)$/m)?.[1].trim().replace(/^(["'])(.*)\1$/, "$2");
-  if (name !== skill) problems.push(`skills/${skill}/SKILL.md has name ${JSON.stringify(name ?? "")}, not its folder name ${skill}`);
-  if (!SKILL_NAME.test(skill) || skill.length > 64) problems.push(`skills/${skill} is not lowercase words joined by hyphens, at most 64 characters`);
+  if (name !== skill) problems.push(`${sourceOf(skill)}/SKILL.md has name ${JSON.stringify(name ?? "")}, not its folder name ${skill}`);
+  if (!SKILL_NAME.test(skill) || skill.length > 64) problems.push(`${sourceOf(skill)} is not lowercase words joined by hyphens, at most 64 characters`);
 }
 const adapter = text(ADAPTER);
 // Every key needs a mapping, used or not, so removing one always fails here. The guard catches a mapping
@@ -256,6 +304,25 @@ function resolve(from, href) {
   return existsSync(join(PSTACK, path)) ? path : undefined;
 }
 
+// A fork-owned file's relative links, inline (with an optional title or <...> destination) and reference-style,
+// that don't land on a file or folder under the tree's skills/. Fenced code and code spans are not links; footnotes are
+// skipped; a root-relative "/..." link has no meaning in an installed skill, so it counts as dead.
+const FORK_LINK = /\]\(\s*(<[^>\n]*>|[^)\s]+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?\s*\)/g;
+const REFERENCE = /^ {0,3}\[(?!\^)[^\]]+\]:[ \t]*(<[^>\n]*>|\S+)/gm;
+const FENCE = /^[ \t]*(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm;
+function forkDeadLinks(from, body, files) {
+  const prose = body.replace(FENCE, "").replace(/(`+)[^`\n][^\n]*?\1/g, "");
+  return [...prose.matchAll(FORK_LINK), ...prose.matchAll(REFERENCE)].map(([, href]) => href).filter((href) => {
+    let target = href.replace(/^<|>$/g, "").replace(/[#?].*/, "");
+    if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return false;
+    try { target = decodeURIComponent(target); } catch {}
+    if (target.startsWith("/")) return true;
+    const path = posix.join(posix.dirname(from), target).replace(/\/$/, "");
+    // Codex junctions and Antigravity copies install only skills/<name>, so a link must not leave skills/.
+    return !path.startsWith("skills/") || !has(files, path);
+  });
+}
+
 function has(files, path) {
   return files.has(path) || [...files.keys()].some((key) => key.startsWith(`${path}/`));
 }
@@ -274,8 +341,11 @@ function render() {
   for (const [path, entry] of files) {
     if (!path.endsWith(".md")) continue;
     const body = entry.bytes.toString("utf8").replace(LINK, (link, href) => {
+      // Upstream pstack on GitHub has no fork-owned files, so a fork-owned file's links are never rewritten.
+      if (entry.fork) return link;
       const target = resolve(path, href);
-      if (!target || target.split("/")[0] === ".." || has(files, target)) return link;
+      // A fork-owned file is not in upstream pstack either; leave the link for the dangling check to report.
+      if (!target || target.split("/")[0] === ".." || has(files, target) || target.startsWith(`${FORK_SKILLS}/`)) return link;
       const kind = statSync(join(PSTACK, target)).isDirectory() ? "tree" : "blob";
       return `](${GITHUB}/${kind}/main/pstack/${target}${href.slice(href.search(/[#?]|$/))})`;
     });
@@ -290,6 +360,12 @@ const dangling = [];
 for (const [path, entry] of files) {
   rendered.set(`${TREE}/${path}`, entry);
   if (!path.endsWith(".md")) continue;
+  if (entry.fork) {
+    for (const href of forkDeadLinks(path, entry.bytes.toString("utf8"), files)) {
+      dangling.push(`${FORK_SKILLS}/${path.slice("skills/".length)} links to ${href}, which is not a file under the tree's skills/`);
+    }
+    continue;
+  }
   for (const [, href] of entry.bytes.toString("utf8").matchAll(LINK)) {
     const target = resolve(path, href);
     if (target && !has(files, target)) dangling.push(`${OUT}/${TREE}/${path} links to ${href}, which is not in the tree`);
