@@ -2,7 +2,8 @@
 // p3stack: generates harness/t3-code, the T3 Code plugin tree.
 // Forked from cursor/plugins scripts/generate-pstack-harness-trees.mjs (commit in t3/upstream.json).
 // Changes from upstream: repo-root sources from `git ls-files`, CRLF normalized on read, modes from the
-// git index, synthesized p3stack manifests, the `gemini-` term, and an index-aware `--check`.
+// git index, synthesized p3stack manifests, the `gemini-` term, an index-aware `--check`, and fork-owned skills
+// from t3/skills, which render into the tree's skills/ next to upstream's.
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -15,7 +16,8 @@ const OUT = "harness";
 const TREE = "t3-code";
 const ADAPTER = "docs/harness/t3-code.md";
 const GUIDE = "docs/guide";
-const SOURCES = ["skills", "agents", GUIDE];
+const FORK_SKILLS = "t3/skills";
+const SOURCES = ["skills", FORK_SKILLS, "agents", GUIDE];
 const MANIFESTS = ["plugin.json", ".claude-plugin/plugin.json"];
 const MARKETPLACE = ".claude-plugin/marketplace.json";
 const UPSTREAM = "t3/upstream.json";
@@ -27,7 +29,7 @@ const P3STACK_WIN = "%USERPROFILE%\\.p3stack\\tree";
 const LINK = /\]\(([^)\s]+)\)/g;
 const README = `# p3stack harness tree
 
-This folder is generated from \`skills\`, \`agents\`, \`${GUIDE}\`, \`${ADAPTER}\`, \`README.md\`, \`LICENSE\`, and \`plugin.json\`. Do not edit it by hand.
+This folder is generated from \`skills\`, \`${FORK_SKILLS}\`, \`agents\`, \`${GUIDE}\`, \`${ADAPTER}\`, \`README.md\`, \`LICENSE\`, and \`plugin.json\`. Do not edit it by hand.
 
 \`${TREE}/\` is the T3 Code plugin root. Claude Code installs it as the \`p3stack\` plugin, and \`scripts/install-t3.ps1\` links it at \`${P3STACK}\` for Codex, Grok, and Antigravity. A relative link to a pstack file that the tree leaves out points at that file in upstream pstack on GitHub \`main\` instead.
 
@@ -100,14 +102,20 @@ if (untracked.length > 0) fail(untracked.map((path) => `${path} is untracked. Co
 
 const index = indexEntries(["."]);
 const tracked = nulList(git(["ls-files", "-z", "--", ...SOURCES]));
+// A fork-owned skill in t3/skills/<name>/ renders as skills/<name>/, so its name must not be one upstream uses.
+const isFork = (path) => path.startsWith(`${FORK_SKILLS}/`);
+const treePath = (path) => (isFork(path) ? `skills/${path.slice(FORK_SKILLS.length + 1)}` : path);
+const upstreamEntries = new Set(tracked.filter((path) => path.startsWith("skills/")).map((path) => path.split("/")[1]));
+const clashes = [...new Set(tracked.filter(isFork).map((path) => path.split("/")[2]))].filter((name) => upstreamEntries.has(name));
+if (clashes.length > 0) fail(clashes.map((name) => `${FORK_SKILLS}/${name} has the name of upstream skills/${name}. Rename the fork-owned one.`));
 const sources = new Map();
 for (const path of [...tracked, ADAPTER, "README.md", "LICENSE"]) {
   if (!existsSync(join(PSTACK, path))) fail([`${path} is in the source list but missing from the working tree`]);
-  sources.set(path, read(path, index.get(path)?.mode === "100755"));
+  sources.set(treePath(path), { ...read(path, index.get(path)?.mode === "100755"), fork: isFork(path) });
 }
 const text = (path) => sources.get(path).bytes.toString("utf8");
 
-const skills = [...new Set(tracked.filter((path) => /^skills\/[^/]+\/SKILL\.md$/.test(path)).map((path) => path.split("/")[1]))].sort();
+const skills = [...new Set([...sources.keys()].filter((path) => /^skills\/[^/]+\/SKILL\.md$/.test(path)).map((path) => path.split("/")[1]))].sort();
 
 function classify(skill) {
   const others = skills.filter((name) => name !== skill).join("|");
@@ -248,12 +256,12 @@ if (entries.length !== 1 || entries[0].name !== manifest.name || entries[0].sour
 if (entries.some((entry) => "version" in entry)) problems.push(`${MARKETPLACE} plugin entries carry no version; the manifests do`);
 if (problems.length > 0) fail(problems);
 
-// The repo-relative path that a relative link in `from` points at, if that path exists.
+// The path that a relative link in `from` points at, if it exists in the repo or is a source's tree path.
 function resolve(from, href) {
   const target = href.replace(/[#?].*/, "");
   if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return undefined;
   const path = posix.join(posix.dirname(from), target).replace(/\/$/, "");
-  return existsSync(join(PSTACK, path)) ? path : undefined;
+  return existsSync(join(PSTACK, path)) || has(sources, path) ? path : undefined;
 }
 
 function has(files, path) {
@@ -275,7 +283,8 @@ function render() {
     if (!path.endsWith(".md")) continue;
     const body = entry.bytes.toString("utf8").replace(LINK, (link, href) => {
       const target = resolve(path, href);
-      if (!target || target.split("/")[0] === ".." || has(files, target)) return link;
+      // Upstream pstack on GitHub has no fork-owned files, so a fork-owned file's link is left for the dangling check.
+      if (!target || target.split("/")[0] === ".." || has(files, target) || entry.fork) return link;
       const kind = statSync(join(PSTACK, target)).isDirectory() ? "tree" : "blob";
       return `](${GITHUB}/${kind}/main/pstack/${target}${href.slice(href.search(/[#?]|$/))})`;
     });
