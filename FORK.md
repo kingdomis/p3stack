@@ -18,7 +18,7 @@ The installer runs a preflight first and changes nothing if any check fails. The
 - installs the Claude Code plugin `p3stack` in `~/.claude` and in each enabled T3 Claude instance's config dir (Grok imports it from `~/.claude`)
 - junctions each skill into `~/.codex/skills`, and copies each skill into `~/.gemini/config/skills` for Antigravity (Antigravity skips junctions)
 
-Then, in each open T3 thread, use **Restart agent session** from the command palette (Ctrl+K). Run `setup-pstack` (`/p3stack:setup-pstack` on Claude) once per machine where you start a lead. It writes `~/.p3stack/pstack-models.md`.
+Then, in each open T3 thread, use **Restart agent session** from the command palette (Ctrl+K). Run `setup-pstack` (`/p3stack:setup-pstack` on Claude, `/setup-pstack` on Grok Build) once per machine where you start a lead. It writes `~/.p3stack/pstack-models.md`.
 
 To move an install to another clone, first remove the `~/.p3stack/tree` junction (`[IO.Directory]::Delete("$env:USERPROFILE\.p3stack\tree")` removes only the link) and run `claude plugin marketplace remove p3stack` in each Claude config dir, which also uninstalls the plugin there. Then run the installer from the new clone. Until both are gone, its preflight refuses.
 
