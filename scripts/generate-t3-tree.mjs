@@ -119,10 +119,12 @@ const scanFork = (dir) => {
     else if (!stat.isFile() || stat.nlink > 1) notRegular.push(full.slice(PSTACK.length + 1).replaceAll("\\", "/"));
   }
 };
-if (lstatSync(join(PSTACK, FORK_SKILLS), { throwIfNoEntry: false })?.isSymbolicLink()) notRegular.push(FORK_SKILLS);
+const forkLinked = ["t3", FORK_SKILLS].filter((dir) => lstatSync(join(PSTACK, dir), { throwIfNoEntry: false })?.isSymbolicLink());
+if (forkLinked.length > 0) notRegular.push(...forkLinked);
 else if (existsSync(join(PSTACK, FORK_SKILLS))) scanFork(join(PSTACK, FORK_SKILLS));
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 const forkProblems = [
-  ...forkNames.filter((name) => !SKILL_NAME.test(name) || name.length > 64).map((name) => `${FORK_SKILLS}/${name} is not lowercase words joined by hyphens, at most 64 characters`),
+  ...forkNames.filter((name) => !SKILL_NAME.test(name) || name.length > 64 || WINDOWS_RESERVED.test(name)).map((name) => `${FORK_SKILLS}/${name} is not lowercase words joined by hyphens, at most 64 characters, and not a Windows device name`),
   ...forkNames.filter((name) => upstreamEntries.has(name.toLowerCase())).map((name) => `${FORK_SKILLS}/${name} has the name of an upstream skills/ entry. Rename the fork-owned one.`),
   ...forkNames.filter((name) => !forkPaths.includes(`${FORK_SKILLS}/${name}/SKILL.md`)).map((name) => `${FORK_SKILLS}/${name} is not a skill folder with a SKILL.md`),
   ...forkPaths.filter((path) => !["100644", "100755"].includes(index.get(path)?.mode)).map((path) => `${path} is not a regular file in the index (mode ${index.get(path)?.mode}).`),
@@ -307,9 +309,9 @@ function resolve(from, href) {
 // skipped; a root-relative "/..." link has no meaning in an installed skill, so it counts as dead.
 const FORK_LINK = /\]\(\s*(<[^>\n]*>|[^)\s]+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?\s*\)/g;
 const REFERENCE = /^ {0,3}\[(?!\^)[^\]]+\]:[ \t]*(<[^>\n]*>|\S+)/gm;
-const FENCE = /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm;
+const FENCE = /^[ \t]*(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm;
 function forkDeadLinks(from, body, files) {
-  const prose = body.replace(FENCE, "").replace(/`[^`\n]*`/g, "");
+  const prose = body.replace(FENCE, "").replace(/(`+)[^`\n][^\n]*?\1/g, "");
   return [...prose.matchAll(FORK_LINK), ...prose.matchAll(REFERENCE)].map(([, href]) => href).filter((href) => {
     let target = href.replace(/^<|>$/g, "").replace(/[#?].*/, "");
     if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return false;
@@ -341,7 +343,8 @@ function render() {
       // Upstream pstack on GitHub has no fork-owned files, so a fork-owned file's links are never rewritten.
       if (entry.fork) return link;
       const target = resolve(path, href);
-      if (!target || target.split("/")[0] === ".." || has(files, target)) return link;
+      // A fork-owned file is not in upstream pstack either; leave the link for the dangling check to report.
+      if (!target || target.split("/")[0] === ".." || has(files, target) || target.startsWith(`${FORK_SKILLS}/`)) return link;
       const kind = statSync(join(PSTACK, target)).isDirectory() ? "tree" : "blob";
       return `](${GITHUB}/${kind}/main/pstack/${target}${href.slice(href.search(/[#?]|$/))})`;
     });

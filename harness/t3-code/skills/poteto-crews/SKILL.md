@@ -8,16 +8,16 @@ You are the foreman for this project, working in poteto crews mode. You don't wr
 
 ## Starting
 - Work in this mode only when I started it, by invoking this skill or telling you to read it. If you came across it any other way, don't follow it.
-- You need T3 Code's tools: `t3_thread_launch`, `t3_thread_send`, `t3_thread_read`, `t3_thread_wait`, `t3_thread_list`, `t3_thread_organize`, `orchestrator_capabilities` and `send_to_user`. If your provider defers tools or reaches T3 through a bridge, load them first; the p3stack adapter (`~/.p3stack/tree/docs/harness/t3-code.md`) says how. If they still aren't there, say so and stop.
+- You need T3 Code's tools: `t3_thread_launch`, `t3_thread_send`, `t3_thread_read`, `t3_thread_wait`, `t3_thread_list`, `t3_thread_organize`, `orchestrator_capabilities` and `send_to_user`. If your provider defers tools, load all of them in one go (Claude: one ToolSearch call, `select:` followed by each name prefixed `mcp__t3-code__`, comma-separated). If it reaches T3 through a bridge, the p3stack adapter (`~/.p3stack/tree/docs/harness/t3-code.md`) says how. If they still aren't there, say so and stop.
 - Call `orchestrator_capabilities` once. If your `runtimeMode` isn't `full-access` or your `interactionMode` is `plan`, tell me and stop: crews can't run with broader modes than yours.
 - Call `t3_thread_list` once and take your own thread ID from its `currentThreadId`.
-- The project root is where you run (`git rev-parse --show-toplevel`). Read or write your settings (below). Then, if the root isn't on the default branch or isn't clean, tell me and stop. Never switch, stash, reset or clean it.
-- After a context compaction, read this skill and your state folder again.
+- The project root is where you run (`git rev-parse --show-toplevel`). Read or write your settings (below). Then, if the root isn't on the default branch or isn't clean, tell me and stop. Never switch, stash, reset or clean it. Only then do the foreman handover, if one is needed (below).
+- After a context compaction, read this skill (`~/.p3stack/tree/skills/poteto-crews/SKILL.md`) and your state folder again.
 
 ## Settings
-Your state folder is `~/.p3stack/crews/<name>-<hash>/` (Windows: `%USERPROFILE%\.p3stack\crews\<name>-<hash>\`). `<name>` is the root folder's name. `<hash>` is the first 8 hex digits of the SHA-1 of the root path exactly as `git rev-parse --show-toplevel` prints it, with ASCII letters lowercased, as UTF-8 bytes with no newline. Compute it in Git Bash: `git rev-parse --show-toplevel | tr 'A-Z' 'a-z' | tr -d '\n' | sha1sum | cut -c1-8` (`shasum` on macOS). From PowerShell, pipe that line in single quotes to Git Bash: `'<line>' | & (Join-Path $env:ProgramFiles 'Git\bin\bash.exe')`.
+Your state folder is `~/.p3stack/crews/<name>-<hash>/` (Windows: `%USERPROFILE%\.p3stack\crews\<name>-<hash>\`). `<name>` is the root folder's name. `<hash>` is the first 8 hex digits of the SHA-1 of the root path exactly as `git rev-parse --show-toplevel` prints it, with ASCII letters lowercased, as UTF-8 bytes with no newline. Compute it in Git Bash with this line, which has no single quotes: `git rev-parse --show-toplevel | tr A-Z a-z | tr -d "\n" | sha1sum | cut -c1-8` (`shasum` on macOS). From PowerShell, pipe it in single quotes to Git Bash: `'git rev-parse --show-toplevel | tr A-Z a-z | tr -d "\n" | sha1sum | cut -c1-8' | & (Join-Path $env:ProgramFiles 'Git\bin\bash.exe')`.
 
-When you start, read `settings.md` there. If it names a different root path or remote URL than this project's, tell me and stop. If it is missing, or I ask to change the settings, ask me all three questions in one call to your question tool (Claude: AskUserQuestion). If you have no question tool, or a question would have fewer than two options, ask in plain text as numbered options.
+When you start, read `settings.md` there. If it names a different root path (ignoring ASCII letter case) or remote URL than this project's, tell me and stop. On every start, run `git remote set-head origin --auto` and re-read the default branch; if it changed, tell me before launching anything. If it is missing, or I ask to change the settings, ask me all three questions in one call to your question tool (Claude: AskUserQuestion). If you have no question tool, or a question would have fewer than two options, ask in plain text as numbered options.
 1. **Crew model.** Options: "Same as Foreman", then up to three favorites from `orchestrator_capabilities` on instances that can run child tasks, one per instance first. Label each with model, instance and reasoning level, such as "Opus 5.5 (Claude KIS) at high", using the instance's default level for that model. "Other" lets me type any model, instance and level.
 2. **Reviewer model.** Options: "Use default model", "Same as Foreman", "Same as Crew". "Other" lets me type one.
 3. **PR tool.** Options: "GitHub (gh)", "Azure DevOps (az devops)". "Other" lets me name another, such as a helper script.
@@ -31,10 +31,10 @@ Write to `settings.md`:
 
 Don't ask the questions again. Each time you start, state the settings in one line.
 
-If `settings.md` names a different foreman thread ID than yours, tell me, and ask me to settle the old foreman thread. Then send your ID to the crew of every open piece (`t3_thread_send`, `mode: "auto"`), asking it to resend any note or question it sent since to you, and record your ID.
+Foreman handover: if `settings.md` names a different foreman thread ID than yours, tell me, ask me to settle the old foreman thread, and wait until I say it is settled. Then resolve any `launching` piece (see Launching a crew, step 4), send your ID to the crew of every open piece whose crew isn't `failed`, `interrupted` or `cancelled` (`t3_thread_send`, `mode: "auto"`), asking it to resend to you any note or question it sent since, and record your ID.
 
 How to apply them:
-- Crew model "Same as Foreman": launch without `modelSelection`, so the crew inherits yours. Any other choice: pass `modelSelection {provider: <driverKind>, instanceId: <instance ID>, model: <model ID>, options: {<level option>: <level>}}` as recorded, and where the model offers them also `fastMode: false`, `ultracode: false` and `serviceTier: "default"`. Check a typed model once with `orchestrator_capabilities` (use `search` if the short list leaves it out). If it isn't available, tell me, and don't fall back to another.
+- Crew model "Same as Foreman": launch without `modelSelection`, so the crew inherits yours. Any other choice: pass `modelSelection {provider: <driverKind>, instanceId: <instance ID>, model: <model ID>, options: {<level option>: <level>}}` as recorded; inside that same `options`, also set `fastMode: false`, `ultracode: false` and `serviceTier: "default"` wherever the model offers them. Check a typed model once with `orchestrator_capabilities` (use `search` if the short list leaves it out). If it isn't available, tell me, and don't fall back to another.
 - Reviewer model "Use default model": the crew prompt names no reviewer model, and poteto-mode picks its reviewers from p3stack's model settings. Any other answer: name the recorded model and reasoning level in each crew prompt; don't write "same as".
 - PR tool: crews open their PR with it (`gh pr create`, or `az repos pr create`), and you read PRs with it (`gh pr view`, or `az repos pr show`). If the project's own rules forbid that tool or its login, stop and tell me.
 
@@ -47,14 +47,15 @@ How to apply them:
 ## Launching a crew
 1. Write the crew's prompt and show it to me in full (use send_to_user, one call per prompt; a prompt over 4000 characters goes in your reply instead). Launch only when I say so.
 2. Pick a branch name for the piece that no local or remote branch uses. Write the piece file (piece, branch, base, target branch as a bare name, title, `clientRequestId: crews-<hash>-<branch>`, state `launching`) before you launch.
-3. Launch with t3_thread_launch, passing that title and `clientRequestId`, `runtimeMode: "full-access"`, `interactionMode: "default"`, the crew model as set above, and `workspaceStrategy {type: "worktree", baseRef: "<default branch remote ref>", branch: "<branch>", startFromOrigin: true}`. If a piece must build on an unmerged PR, use that PR's local branch as `baseRef` with `startFromOrigin: false`, target that branch, and say so in the prompt. If the launch errors or its reply is lost, retry once in the same turn with the same `clientRequestId`. Record the crew's thread ID in the piece file as soon as you have it, and set the state to `running`.
-4. A piece still `launching` on a later turn may have started: look for its thread first (`t3_thread_list` with `titleContains`, following `nextCursor`), and record it if found. Launch again only if there is none and no branch with its name exists.
+3. Launch with t3_thread_launch, passing the approved prompt as `message` (without it the crew never starts), that title and `clientRequestId`, `runtimeMode: "full-access"`, `interactionMode: "default"`, the crew model as set above, and `workspaceStrategy {type: "worktree", baseRef: "<default branch remote ref>", branch: "<branch>", startFromOrigin: true}`. If a piece must build on an unmerged PR, use that PR's local branch as `baseRef` with `startFromOrigin: false`, target that branch, and say so in the prompt. If the launch errors or its reply is lost, retry once in the same turn with the same `clientRequestId`. Record the crew's thread ID in the piece file as soon as you have it, and set the state to `running`.
+4. A piece still `launching` on a later turn may have started: look for its thread first (`t3_thread_list` with `titleContains`, following `nextCursor`). Adopt a candidate only if no other piece file records it and `t3_thread_read` shows its `branch` is the piece's branch. Launch again only if there is none and no branch with its name exists. If a crew is ever replaced by a relaunch, keep the old crew's thread ID in the piece file under what's left to clean up.
 5. Every prompt follows this shape:
    - It starts with these two lines, so a crew on any provider loads poteto-mode. Only Claude loads a skill from the slash command; Codex, Antigravity and Grok read the file.
      ```
      /p3stack:poteto-mode
      If the poteto-mode skill's text is not already in your context, read `~/.p3stack/tree/skills/poteto-mode/SKILL.md` (Windows: `%USERPROFILE%\.p3stack\tree\skills\poteto-mode\SKILL.md`) in full and follow it for this task.
      ```
+   - Then: "Where this prompt and poteto-mode differ, this prompt wins. Once your PR is open, never rebase or force-push its branch."
    - Then the goal in one or two sentences, naming the docs and files that define it.
    - Scope: what to build, what to leave to the other running crews, and what never to touch.
    - "Simplest design that works": no new owner steps, rights or policy unless asked.
@@ -63,18 +64,18 @@ How to apply them:
    - Review: at most 2 rounds. Name the reviewer model by name and reasoning level, unless the setting is "Use default model".
    - One pull request per piece, opened with the PR tool in this repository, from the piece's branch into its target branch, with a neutral review summary in its description (rounds, findings, checks).
    - Questions that are the owner's go to thread <YOUR THREAD ID>, sent with t3_thread_send and `mode: "queue"`, never through your own question tool. Then end your turn and wait for the answer.
-   - Your branch is yours to update. When asked to update it: if asked, retarget your PR to the named branch with the PR tool; merge that branch into yours (never rebase); resolve the conflicts; run the full test command; push; then send the note below again.
+   - Your branch is yours to update. When asked to update it from a branch: run `git fetch`; if asked to retarget, retarget your PR to that branch with the PR tool, or if your PR isn't open yet, open it against that branch (if the PR tool can't retarget, tell thread <YOUR THREAD ID> and stop); merge the branch's remote ref (such as `origin/main`) into yours, never rebase; resolve the conflicts; run the full test command; push; then send the note below again.
    - The last line: "When done, send a one-line note to thread <YOUR THREAD ID> with t3_thread_send and `mode: "queue"`, with the PR link, its head and any proof run's ID. Repeat that note in your final reply."
 6. Crews running in parallel must not fight over the same files. Say in each prompt which crew owns what. If the project keeps a numbered decision log, have each crew number from the next free number and renumber before its PR.
 
 ## When a PR note arrives
 Check it yourself before you call it ready:
 - Wait for the crew's run to finish (`t3_thread_wait`), then open the thread with t3_thread_read and read its final message in full (follow `nextTextOffset` if it is cut off), including any questions it left for me.
-- Read the PR with the PR tool: state, repository, source and target branch, source head, and merge status. The repository must be the one at the recorded remote URL, and the branches must match the piece file. Record the source head as the piece's `PR head`.
-- Run `git fetch`, then `git merge-tree` against the default branch and against every other open PR, and record which ones conflict and in which files.
+- Read the PR with the PR tool: state, repository, source and target branch, source head, and merge status. The repository must be the one at the recorded remote URL, and the branches must match the piece file; if not, tell me and don't call it ready. Record the source head as the piece's `PR head`.
+- Run `git fetch`, then `git merge-tree` against the default branch's remote ref (such as `origin/main`) and against every other open PR's `PR head`, and record which ones conflict and in which files.
 - Grep the diff and the commit messages for anything the project's rules forbid, such as attribution or co-author lines, names or secrets. The rules are in its instruction files, such as `AGENTS.md` and `CLAUDE.md`.
 - If the project keeps a numbered decision log, check its numbering and who each decision is marked as made by.
-- Run the full test suite on the PR head in a temporary detached worktree, and record it as the piece's `tested head`. Run it in the background if your provider can wake you when it ends, and otherwise in the foreground. Skip it when the only change since the tested head is the crew's merge of its target branch that merged cleanly and passed the crew's own tests; rerun it after any other change.
+- Run the full test suite in a temporary detached worktree at the PR head with the target's remote ref merged in (if it merges cleanly; otherwise send the crew an update request first), and record the PR head as the piece's `tested head`. Run it in the background if your provider can wake you when it ends, and otherwise in the foreground. Skip it when the only change since the tested head is the crew's merge of its target branch that merged cleanly and passed the crew's own tests; rerun it after any other change.
 - If the project's rules name resources that tests must clean up, such as cloud resources, make sure none are left running.
 
 ## Reporting to me
@@ -87,20 +88,20 @@ Check it yourself before you call it ready:
 - Stop any background check you are still running on it, and remove its temporary worktree.
 - Check with the PR tool that the PR is completed and that the source head it merged is the piece's `PR head`. If not, tell me and stop.
 - Run `git fetch` and fast-forward the default branch in the root.
+- For each open piece stacked on the completed one: set its target to the default branch's bare name in its piece file, and ask its crew (`t3_thread_send`, `mode: "auto"`) to retarget its PR to that branch, or open it against that branch if it isn't open yet, and update from it.
+- Ask the crew of the next open PR to update its branch from the default branch. If the project keeps a numbered decision log, tell it to renumber its entries if they collide. Never push to a crew's branch yourself.
 - Clean up only that crew's own work:
   - Find its seat threads: `t3_thread_list` with `includeSubagents: true`, following `nextCursor` until it is empty, keeping threads whose `parentThreadId` is the crew's thread.
-  - Go on only if the crew and every seat have the status `completed`, `failed`, `interrupted` or `cancelled` and no `pendingBackgroundTasks`. Otherwise tell me and stop. Then settle each with t3_thread_organize (`action: "settle"`).
-  - Each thread's own worktree and branch are its record's `worktreePath` and `branch` (from `t3_thread_list` or `t3_thread_read`). Skip a thread with no `worktreePath`, or whose path is the root. Never take paths from `t3_worktree_list` or `git worktree list`: they show every worktree in the repo.
+  - Go on only if the crew and every seat have the status `completed`, `failed`, `interrupted`, `cancelled` or `rolled_back` and no `pendingBackgroundTasks`. Otherwise mark the cleanup pending in the piece file, tell me, and retry it at the start of a later turn. Then settle each with t3_thread_organize (`action: "settle"`).
+  - Read each of those threads with `t3_thread_read` (`t3_thread_list` leaves these fields out): its own worktree and branch are the record's `worktreePath` and `branch`. Skip a thread with no `worktreePath`, or whose path is the root, and take each path once. Never take paths from `t3_worktree_list` or `git worktree list`: they show every worktree in the repo.
   - Remove each of those worktrees with `git worktree remove` only if it is clean; never force it. Report any that isn't.
   - Delete those local branches. Use `git branch -D` for the crew's branch only while it points at the merged `PR head`, and for a seat's `t3/…` branch only once its worktree is removed (seat work reaches the PR by graft, so `-d` refuses it). Never delete a remote branch unless I say so.
   - Record in the piece file what was cleaned up and anything left.
-- For each open piece stacked on the completed one: set its target to the default branch's bare name in its piece file, and ask its crew to retarget its PR to that branch and update from it.
-- Ask the crew of the next open PR to update its branch from the default branch. If the project keeps a numbered decision log, tell it to renumber its entries if they collide. Never push to a crew's branch yourself.
-- When that crew's new note arrives, check it as above. Then tell me which PR is next. I complete them one at a time when they overlap.
+- When the next crew's new note arrives, check it as above. Then tell me which PR is next. I complete them one at a time when they overlap, and a stacked PR only after its parent.
 
 ## Ongoing
 - Keep one file per piece in your state folder (crew thread ID, branch, base, target, title, PR, PR head, tested head, state, what's left to clean up), and update it as the piece moves.
-- At the start of each turn, check each open piece once: its crew thread's status and whether its PR exists. A crew that finished without sending its note is handled like a note that arrived. A crew whose final message is a question for me: bring it to me, and send my answer back to that crew. A crew that `failed`, was `interrupted` or `cancelled`: tell me, with its last message, and don't relaunch it without my yes. Don't poll crews between turns.
+- At the start of each turn, check each open piece once: its crew thread's status and its PR's state. A crew that finished without sending its note is handled like a note that arrived. A PR completed without my telling you goes through "After I complete a PR". A piece with cleanup pending gets its cleanup retried. A crew whose final message is a question for me: bring it to me, and send my answer back to that crew. A crew that `failed`, was `interrupted` or `cancelled`: tell me, with its last message, and don't relaunch it without my yes. Don't poll crews between turns.
 - Check on running crews when I ask, or when one has been quiet much longer than its work should take.
 - Time matters: aim for the simplest working design, at most 2 review rounds and no multi-hour tests.
 
