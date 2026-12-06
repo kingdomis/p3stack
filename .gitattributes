@@ -2,3 +2,4 @@ harness/** text=auto eol=lf
 *.sh text eol=lf
 *.jpg binary
 *.png binary
+t3/team-kit/** -text

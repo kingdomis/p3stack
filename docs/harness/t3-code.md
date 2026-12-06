@@ -351,10 +351,10 @@ T3 Code has no Cursor Automations, Bugbot, Cursor cloud agents, Cursor's built-i
 
 ## cursor-team-kit skills
 
-p3stack carries three `cursor-team-kit` skills, byte-identical to upstream, next to pstack's in `<p3stack>/skills/`. When a skill says to run one "from `cursor-team-kit`", read `<p3stack>/skills/<name>/SKILL.md` and follow it, with these notes.
+p3stack carries three `cursor-team-kit` skills, byte-identical to upstream, next to pstack's in `<p3stack>/skills/`. Where poteto-help, the README or the guide say to install `cursor-team-kit` for them, p3stack already has them. When a skill says to run one "from `cursor-team-kit`", read `<p3stack>/skills/<name>/SKILL.md` and follow it, with these notes. To start one yourself: `/p3stack:<name>` on Claude, `/<name>` on Grok Build, or tell a Codex or Antigravity thread to read that file.
 
 | Cursor | T3 Code |
 | --- | --- |
-| `/deslop` from `cursor-team-kit` | p3stack's `deslop`. Its "diff against main" is the diff against your branch's base as a remote ref (such as `origin/main`); a local `main` may be stale or missing in a worktree. |
-| `control-ui` from `cursor-team-kit` | p3stack's `control-ui`. For a web page, T3's `preview_*` tools come first when they are listed; use the skill's Playwright or CDP probe for an Electron or IDE window, or a page the preview can't reach. Write screenshots to `%TEMP%` or your scratch folder, not `/tmp`. |
-| `control-cli` from `cursor-team-kit` | p3stack's `control-cli`. Its `tmux` and Python `pty` recipes are Unix-only, and Git Bash has neither. On Windows, use WSL when the CLI runs there; otherwise drive it with a Node probe on `node-pty` (ConPTY) if the repo has it, or, for a CLI that isn't a full-screen terminal UI, plain piped stdin and stdout. |
+| `/deslop` from `cursor-team-kit` | p3stack's `deslop`. Its "diff against main" is everything your branch changes, uncommitted work included, against its base as a remote ref: `git diff $(git merge-base origin/main HEAD)` with your base for `origin/main`. A local `main` may be stale or missing in a worktree. |
+| `control-ui` from `cursor-team-kit` | p3stack's `control-ui`. Use the skill's Playwright or CDP probe. T3's `preview_*` tools are only for when the user's request asks for browser work or names a page; close any tab you open. Write screenshots to `%TEMP%` or your scratch folder, not `/tmp`. |
+| `control-cli` from `cursor-team-kit` | p3stack's `control-cli`. Its `tmux` and Python `pty` recipes are Unix-only, and Git Bash has neither. On Windows, use WSL when the CLI runs there; otherwise drive it with a Node probe on `node-pty` (ConPTY) if the repo has it, or, for a CLI that isn't a full-screen terminal UI, plain piped stdin and stdout. If none fits, write `Skipped in T3 Code: control-cli. <reason>.` and go on. |

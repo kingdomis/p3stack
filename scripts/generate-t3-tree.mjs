@@ -148,7 +148,7 @@ const forkProblems = [
   ...forkNames.filter((dir) => upstreamEntries.has(baseName(dir).toLowerCase())).map((dir) => `${dir} has the name of an upstream skills/ entry. Rename the fork-owned one, or drop the cursor-team-kit one.`),
   ...nameClashes,
   ...forkNames.filter((dir) => !forkPaths.includes(`${dir}/SKILL.md`)).map((dir) => `${dir} is not a skill folder with a SKILL.md`),
-  ...[...forkPaths, ...tracked.filter(isTeamKit)].filter((path) => !["100644", "100755"].includes(index.get(path)?.mode)).map((path) => `${path} is not a regular file in the index (mode ${index.get(path)?.mode}).`),
+  ...tracked.filter((path) => isFork(path) || isTeamKit(path)).filter((path) => !["100644", "100755"].includes(index.get(path)?.mode)).map((path) => `${path} is not a regular file in the index (mode ${index.get(path)?.mode}).`),
   ...strayTeamKit.map((path) => `${path} is not cursor-team-kit's LICENSE or a skill. ${TEAM_KIT} holds only those.`),
   ...notRegular.map((path) => `${path} is a symlink, junction, hard link or special file on disk. Fork-owned and cursor-team-kit skills hold only real files.`),
 ];
@@ -180,7 +180,8 @@ const sourceOf = (skill) => {
   return (fork ? FORK_SKILLS : teamKit ? TEAM_KIT_SKILLS : "skills") + `/${skill}`;
 };
 
-// Fork-owned skills are written for T3 Code, so they carry no Cursor names to map and get no adapter line.
+// Fork-owned skills are written for T3 Code, so they carry no Cursor names to map and get no adapter line. A cursor-team-kit
+// skill always gets the adapter line: it is offered to the model on its own, and its T3 and Windows notes live there.
 function classify(skill) {
   if (isForkSkill(skill)) return { usesCursorNames: new Set(), wrap: false };
   const others = skills.filter((name) => name !== skill).join("|");
@@ -194,7 +195,7 @@ function classify(skill) {
     for (const term of TERMS) if (term.re.test(body)) usesCursorNames.add(term.key);
     if (body.split("\n").some(namesBareSkill)) usesCursorNames.add(ROUTE_KEY);
   }
-  const wrap = usesCursorNames.size > 0 && /^# /m.test(text(`skills/${skill}/SKILL.md`));
+  const wrap = (usesCursorNames.size > 0 || sources.get(`skills/${skill}/SKILL.md`).teamKit) && /^# /m.test(text(`skills/${skill}/SKILL.md`));
   return { usesCursorNames, wrap };
 }
 
@@ -202,7 +203,8 @@ const classes = new Map(skills.map((skill) => [skill, classify(skill)]));
 const problems = [];
 const users = new Map();
 for (const [skill, { usesCursorNames, wrap }] of classes) {
-  if (usesCursorNames.size > 0 && !wrap) problems.push(`skills/${skill}/SKILL.md uses Cursor names but has no H1`);
+  if (usesCursorNames.size > 0 && !wrap) problems.push(`${sourceOf(skill)}/SKILL.md uses Cursor names but has no H1`);
+  if (sources.get(`skills/${skill}/SKILL.md`).teamKit && !wrap) problems.push(`${sourceOf(skill)}/SKILL.md has no H1 to put the adapter line under`);
   for (const key of usesCursorNames) users.set(key, [...(users.get(key) ?? []), skill]);
   const frontmatter = text(`skills/${skill}/SKILL.md`).match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
   const name = frontmatter.match(/^name:(.*)$/m)?.[1].trim().replace(/^(["'])(.*)\1$/, "$2");
@@ -372,8 +374,8 @@ function render() {
       // Upstream pstack on GitHub has no fork-owned or cursor-team-kit files, so their links are never rewritten.
       if (entry.fork || entry.teamKit) return link;
       const target = resolve(path, href);
-      // A fork-owned file is not in upstream pstack either; leave the link for the dangling check to report.
-      if (!target || target.split("/")[0] === ".." || has(files, target) || target.startsWith(`${FORK_SKILLS}/`)) return link;
+      // Nothing under t3/ is in upstream pstack either; leave the link for the dangling check to report.
+      if (!target || target.split("/")[0] === ".." || has(files, target) || target === "t3" || target.startsWith("t3/")) return link;
       const kind = statSync(join(PSTACK, target)).isDirectory() ? "tree" : "blob";
       return `](${GITHUB}/${kind}/main/pstack/${target}${href.slice(href.search(/[#?]|$/))})`;
     });

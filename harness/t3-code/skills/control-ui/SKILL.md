@@ -5,6 +5,8 @@ description: Build or adapt a local browser/CDP harness to drive and inspect a w
 
 # Control UI
 
+Read the p3stack adapter at `~/.p3stack/tree/docs/harness/t3-code.md` (Windows: `%USERPROFILE%\.p3stack\tree\docs\harness\t3-code.md`) once per thread before you follow this skill. It maps pstack's Cursor names to T3 Code, and outside T3 Code it tells you to stop.
+
 Use local browser automation to verify UI behavior with evidence. First reuse the repo's own Playwright, browser, or Electron harness if it exists; otherwise assemble a temporary local harness around the app's dev server or Chromium debug port.
 
 ## What It Is Used For

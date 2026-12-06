@@ -87,16 +87,18 @@ pstack's poteto-mode calls three skills from Cursor's `cursor-team-kit` plugin, 
 To update them, in the `cursor/plugins` clone from Upstream sync (Git Bash), on a branch of a p3stack development clone:
 
 ```
-git diff <teamKitCommit>..origin/main -- cursor-team-kit/LICENSE cursor-team-kit/skills/deslop cursor-team-kit/skills/control-ui cursor-team-kit/skills/control-cli
-# review the change against the adapter's cursor-team-kit rows, then copy each changed file with upstream's exact bytes:
+git fetch origin
+git diff --stat <teamKitCommit>..origin/main -- cursor-team-kit/LICENSE cursor-team-kit/skills/deslop cursor-team-kit/skills/control-ui cursor-team-kit/skills/control-cli
+# review each change against the adapter's cursor-team-kit rows, then copy each changed or added file with upstream's exact bytes
+# (mkdir -p its folder first if it is new; git rm a file upstream deleted):
 git show origin/main:cursor-team-kit/<path> > <p3stack-clone>/t3/team-kit/<path>
 git log -1 --format=%H origin/main -- cursor-team-kit   # the new teamKitCommit
-# in the p3stack clone: set teamKitCommit, git add t3, regenerate and --check, then check each file is byte-identical:
-git rev-parse :t3/team-kit/<path>                        # must equal, in the cursor/plugins clone:
-git rev-parse origin/main:cursor-team-kit/<path>
+# in the p3stack clone: set teamKitCommit, git add t3, regenerate and --check, commit, then check each folder is identical:
+git rev-parse HEAD:t3/team-kit/skills/<name>             # must equal, in the cursor/plugins clone:
+git rev-parse origin/main:cursor-team-kit/skills/<name>
 ```
 
-Land it through a PR, then deploy it. To carry another team-kit skill, copy its folder the same way and add an adapter row if it needs one.
+Land it through a PR, then deploy it. To carry another team-kit skill, copy its folder the same way and add an adapter row if it needs one. If a kit skill starts linking to a kit skill p3stack doesn't carry, the generator fails on the dead link; carry that skill too. `.gitattributes` keeps `t3/team-kit/` out of line-ending conversion, so the bytes stay upstream's.
 
 ## Conventions
 
@@ -109,6 +111,6 @@ Land it through a PR, then deploy it. To carry another team-kit skill, copy its 
 
 - Codex has no `disable-model-invocation`, so it can auto-trigger p3stack skills with generic names such as `tdd`, `why`, or `teach`. Antigravity and Grok Build in T3 hide skills marked `disable-model-invocation` from the model (seen 2026-12-05). In none of the three did `/p3stack:<skill>` load the skill's text. A bare `/<skill>` at the start of the message loads it in Grok Build, and words after it reach the skill, but it loads nothing in Codex or Antigravity (seen 2026-12-06). A prompt that must work on any of them tells the thread to read `~/.p3stack/tree/skills/<skill>/SKILL.md`, as poteto-crews' crew prompts do.
 - T3's Grok Build runs on the `cursor` driver, and `delegate_task` rejects the retired `grok` driver. It offers `grok-4.7` with a `fastMode` switch, so the adapter maps the Models table's `grok-4.7-build-fast` to `grok-4.7` with `fastMode:true`.
-- Plain Claude Code on `~/.claude`, plain Grok, plain Codex, and plain Antigravity also load p3stack. The 23 skills that carry the generated adapter line send them to the adapter, which stops outside T3; `poteto-crews` stops on its own when T3's tools are missing. Upstream `pstack` can't be installed in the same Claude config dir; the installer refuses.
+- Plain Claude Code on `~/.claude`, plain Grok, plain Codex, and plain Antigravity also load p3stack. The 26 skills that carry the generated adapter line (pstack's 23 that use Cursor names, and the three `cursor-team-kit` skills) send them to the adapter, which stops outside T3; `poteto-crews` stops on its own when T3's tools are missing. Upstream `pstack` can't be installed in the same Claude config dir; the installer refuses.
 - Antigravity's skills are copies, so a skill edit reaches it only after an installer run.
 - Seat worktrees and their `t3/<slug>` branches remain after a run settles. T3's opt-in Storage cleanup removes the worktrees.

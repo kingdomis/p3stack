@@ -5,6 +5,8 @@ description: Build or adapt a local harness to drive, inspect, and profile an in
 
 # Control CLI
 
+Read the p3stack adapter at `~/.p3stack/tree/docs/harness/t3-code.md` (Windows: `%USERPROFILE%\.p3stack\tree\docs\harness\t3-code.md`) once per thread before you follow this skill. It maps pstack's Cursor names to T3 Code, and outside T3 Code it tells you to stop.
+
 Use a repeatable local harness to exercise an interactive CLI instead of poking at it manually. First reuse the repo's own test/demo harness if it exists; otherwise assemble a temporary harness from standard local tools.
 
 ## What It Is Used For

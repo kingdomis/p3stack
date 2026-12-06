@@ -5,6 +5,8 @@ description: Remove AI-generated code slop and clean up code style
 
 # Remove AI code slop
 
+Read the p3stack adapter at `~/.p3stack/tree/docs/harness/t3-code.md` (Windows: `%USERPROFILE%\.p3stack\tree\docs\harness\t3-code.md`) once per thread before you follow this skill. It maps pstack's Cursor names to T3 Code, and outside T3 Code it tells you to stop.
+
 Check the diff against main and remove AI-generated slop introduced in the branch.
 
 ## Focus Areas
