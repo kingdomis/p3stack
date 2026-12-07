@@ -28,6 +28,7 @@ param(
   [string]$AntigravitySkillsDir = (Join-Path $env:USERPROFILE '.gemini\config\skills'),
   [string]$CodexOtherSkillsDir = (Join-Path $env:USERPROFILE '.agents\skills'),
   [string]$T3Settings = (Join-Path $env:USERPROFILE '.t3\userdata\settings.json'),
+  [string]$CursorPluginsDir = (Join-Path $env:USERPROFILE '.cursor\plugins'),
   [switch]$PreflightOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -240,13 +241,26 @@ if (Get-Command grok -ErrorAction SilentlyContinue) {
   finally { Pop-Location }
 }
 
-# --- Cursor's own pstack (report only) -----------------------------------------------------------------
-# Grok Build shares Cursor's plugins, so it also lists upstream pstack's setup-pstack, which writes Cursor's
-# models rule instead of p3stack's file. Cursor's other tools may need that plugin, so this only warns.
-$cursorPstack = @(Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.cursor\plugins\cache') -Directory -Force -ErrorAction SilentlyContinue |
-  ForEach-Object { Join-Path $_.FullName 'pstack' } | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
-foreach ($path in $cursorPstack) {
-  $warnings.Add("Cursor has upstream pstack at $path; Grok Build lists its setup-pstack next to p3stack's. Run setup-pstack in a Claude thread (/p3stack:setup-pstack), or tell a thread to read ~/.p3stack/tree/skills/setup-pstack/SKILL.md")
+# --- Cursor's own pstack and cursor-team-kit (report only) ---------------------------------------------
+# Grok Build shares Cursor's plugins, so it also lists those plugins' model-invocable skills next to p3stack's.
+# Upstream's setup-pstack writes Cursor's models rule instead of p3stack's file. Cursor's other agents may need
+# these plugins, so this only warns. Cache layout: cache\<marketplace>\<plugin>\<version>\skills\<name>.
+$cursorChecks = [ordered]@{
+  'pstack'          = @('setup-pstack')
+  'cursor-team-kit' = @('deslop', 'control-ui', 'control-cli')
+}
+foreach ($pluginName in $cursorChecks.Keys) {
+  $roots = @(
+    Get-ChildItem -LiteralPath (Join-Path $CursorPluginsDir 'cache') -Directory -Force -ErrorAction SilentlyContinue |
+      ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $_.FullName $pluginName) -Directory -Force -ErrorAction SilentlyContinue }
+  ) + @(Get-Item -LiteralPath (Join-Path $CursorPluginsDir "local\$pluginName") -Force -ErrorAction SilentlyContinue) |
+    Where-Object { $_ }
+  foreach ($root in $roots) {
+    $found = @($cursorChecks[$pluginName] | Where-Object { Test-Path -LiteralPath (Join-Path $root.FullName "skills\$_\SKILL.md") -PathType Leaf })
+    if ($found.Count -eq 0) { continue }
+    $names = $found -join ', '
+    $warnings.Add("Cursor has $pluginName at $($root.FullName); Grok Build lists its $names next to p3stack's. In Grok Build, don't start one by slash command or by name; use /p3stack:<name> in a Claude thread, or tell any thread to read ~/.p3stack/tree/skills/<name>/SKILL.md")
+  }
 }
 
 # --- Preflight verdict ---------------------------------------------------------------------------------
