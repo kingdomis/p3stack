@@ -28,6 +28,7 @@ param(
   [string]$AntigravitySkillsDir = (Join-Path $env:USERPROFILE '.gemini\config\skills'),
   [string]$CodexOtherSkillsDir = (Join-Path $env:USERPROFILE '.agents\skills'),
   [string]$T3Settings = (Join-Path $env:USERPROFILE '.t3\userdata\settings.json'),
+  [string]$CursorPluginsDir = (Join-Path $env:USERPROFILE '.cursor\plugins'),
   [switch]$PreflightOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -239,6 +240,29 @@ if (Get-Command grok -ErrorAction SilentlyContinue) {
   } catch { $warnings.Add("grok inspect --json failed: $($_.Exception.Message)") }
   finally { Pop-Location }
 }
+
+# --- Cursor's own pstack and cursor-team-kit (report only) ---------------------------------------------
+# Grok Build shares Cursor's plugins, so it also lists those plugins' model-invocable skills next to p3stack's.
+# Upstream's setup-pstack writes Cursor's models rule instead of p3stack's file. Cursor's other agents may need
+# these plugins, so this only warns. Cache layout: cache\<marketplace>\<plugin>\<version>\skills\<name>.
+$cursorChecks = [ordered]@{
+  'pstack'          = @('setup-pstack')
+  'cursor-team-kit' = @('deslop', 'control-ui', 'control-cli')
+}
+try {
+  foreach ($pluginName in $cursorChecks.Keys) {
+    $roots = @(
+      Get-ChildItem -LiteralPath (Join-Path $CursorPluginsDir 'cache') -Directory -Force -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $_.FullName $pluginName) -Directory -Force -ErrorAction SilentlyContinue }
+    ) + @(Get-Item -LiteralPath (Join-Path $CursorPluginsDir "local\$pluginName") -Force -ErrorAction SilentlyContinue) |
+      Where-Object { $_ }
+    $hits = @($roots | Where-Object { $root = $_.FullName
+      @($cursorChecks[$pluginName] | Where-Object { Test-Path -LiteralPath (Join-Path $root "skills\$_\SKILL.md") -PathType Leaf }).Count -gt 0 })
+    if ($hits.Count -eq 0) { continue }
+    $names = $cursorChecks[$pluginName] -join ', '
+    $warnings.Add("Cursor has $pluginName ($($hits[0].FullName)$(if ($hits.Count -gt 1) { " and $($hits.Count - 1) more" })); Grok Build lists its $names next to p3stack's. In Grok Build, don't start one by slash command or by name; use /p3stack:<name> in a Claude thread, or tell any thread to read ~/.p3stack/tree/skills/<name>/SKILL.md")
+  }
+} catch { $warnings.Add("Cursor plugin check failed: $($_.Exception.Message)") }
 
 # --- Preflight verdict ---------------------------------------------------------------------------------
 Write-Host "p3stack preflight: $repo ($($skills.Count) skills)"
