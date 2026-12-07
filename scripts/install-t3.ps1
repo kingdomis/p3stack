@@ -249,19 +249,20 @@ $cursorChecks = [ordered]@{
   'pstack'          = @('setup-pstack')
   'cursor-team-kit' = @('deslop', 'control-ui', 'control-cli')
 }
-foreach ($pluginName in $cursorChecks.Keys) {
-  $roots = @(
-    Get-ChildItem -LiteralPath (Join-Path $CursorPluginsDir 'cache') -Directory -Force -ErrorAction SilentlyContinue |
-      ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $_.FullName $pluginName) -Directory -Force -ErrorAction SilentlyContinue }
-  ) + @(Get-Item -LiteralPath (Join-Path $CursorPluginsDir "local\$pluginName") -Force -ErrorAction SilentlyContinue) |
-    Where-Object { $_ }
-  foreach ($root in $roots) {
-    $found = @($cursorChecks[$pluginName] | Where-Object { Test-Path -LiteralPath (Join-Path $root.FullName "skills\$_\SKILL.md") -PathType Leaf })
-    if ($found.Count -eq 0) { continue }
-    $names = $found -join ', '
-    $warnings.Add("Cursor has $pluginName at $($root.FullName); Grok Build lists its $names next to p3stack's. In Grok Build, don't start one by slash command or by name; use /p3stack:<name> in a Claude thread, or tell any thread to read ~/.p3stack/tree/skills/<name>/SKILL.md")
+try {
+  foreach ($pluginName in $cursorChecks.Keys) {
+    $roots = @(
+      Get-ChildItem -LiteralPath (Join-Path $CursorPluginsDir 'cache') -Directory -Force -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $_.FullName $pluginName) -Directory -Force -ErrorAction SilentlyContinue }
+    ) + @(Get-Item -LiteralPath (Join-Path $CursorPluginsDir "local\$pluginName") -Force -ErrorAction SilentlyContinue) |
+      Where-Object { $_ }
+    $hits = @($roots | Where-Object { $root = $_.FullName
+      @($cursorChecks[$pluginName] | Where-Object { Test-Path -LiteralPath (Join-Path $root "skills\$_\SKILL.md") -PathType Leaf }).Count -gt 0 })
+    if ($hits.Count -eq 0) { continue }
+    $names = $cursorChecks[$pluginName] -join ', '
+    $warnings.Add("Cursor has $pluginName ($($hits[0].FullName)$(if ($hits.Count -gt 1) { " and $($hits.Count - 1) more" })); Grok Build lists its $names next to p3stack's. In Grok Build, don't start one by slash command or by name; use /p3stack:<name> in a Claude thread, or tell any thread to read ~/.p3stack/tree/skills/<name>/SKILL.md")
   }
-}
+} catch { $warnings.Add("Cursor plugin check failed: $($_.Exception.Message)") }
 
 # --- Preflight verdict ---------------------------------------------------------------------------------
 Write-Host "p3stack preflight: $repo ($($skills.Count) skills)"
