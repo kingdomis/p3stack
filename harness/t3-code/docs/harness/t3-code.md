@@ -23,7 +23,7 @@ pstack skills use Cursor names. This is p3stack's adapter. In T3 Code, read this
 | Cursor | T3 Code |
 | --- | --- |
 | `subagent_type: generalPurpose` | Native: Claude `general-purpose`, Codex `spawn_agent`. Thread: a plain brief. |
-| `poteto-agent`, `comment-sicko` | Native Claude: `p3stack:poteto-agent`, `p3stack:comment-sicko`. Thread, or a non-Claude lead: brief line 2 is `Read <p3stack>/agents/<name>.md and follow it.` A non-Claude native subagent uses its tool's general type (`generalPurpose` on Grok Build), never `poteto-agent`, `comment-sicko` or a `p3stack:` name: Cursor's own pstack registers upstream's agents under those names. |
+| `poteto-agent`, `comment-sicko` | Native Claude: `p3stack:poteto-agent`, `p3stack:comment-sicko`. Thread, or a non-Claude lead: brief line 2 is `Read <p3stack>/agents/<name>.md and follow it.` A non-Claude native subagent uses its tool's general type (`generalPurpose` on Grok Build), never `poteto-agent` or `comment-sicko` (Cursor's own pstack registers upstream's agents under those names), and never a `p3stack:` name. |
 | The `model:` line in `poteto-agent`'s file | A Cursor slug. Never pass it. Every native `Agent` call that spawns `p3stack:poteto-agent` passes `model` and `effort` from the seat's slug. |
 | `readonly: true` | A read-only seat (see Seats). Native Claude: `Explore`. The brief says `Do not edit files.`, and you compare the baseline afterward. |
 | `readonly: false` | Default. T3 children keep the T3 MCP tools. |
