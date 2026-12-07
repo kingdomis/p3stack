@@ -240,6 +240,15 @@ if (Get-Command grok -ErrorAction SilentlyContinue) {
   finally { Pop-Location }
 }
 
+# --- Cursor's own pstack (report only) -----------------------------------------------------------------
+# Grok Build shares Cursor's plugins, so it also lists upstream pstack's setup-pstack, which writes Cursor's
+# models rule instead of p3stack's file. Cursor's other tools may need that plugin, so this only warns.
+$cursorPstack = @(Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.cursor\plugins\cache') -Directory -Force -ErrorAction SilentlyContinue |
+  ForEach-Object { Join-Path $_.FullName 'pstack' } | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+foreach ($path in $cursorPstack) {
+  $warnings.Add("Cursor has upstream pstack at $path; Grok Build lists its setup-pstack next to p3stack's. Run setup-pstack in a Claude thread (/p3stack:setup-pstack), or tell a thread to read ~/.p3stack/tree/skills/setup-pstack/SKILL.md")
+}
+
 # --- Preflight verdict ---------------------------------------------------------------------------------
 Write-Host "p3stack preflight: $repo ($($skills.Count) skills)"
 foreach ($warning in $warnings) { Write-Host "WARN $warning" }
