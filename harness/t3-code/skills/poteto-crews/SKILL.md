@@ -87,7 +87,7 @@ Before calling it ready:
 - Run the full test suite in a temporary detached worktree at the PR head with the target's remote ref merged in (if that conflicts, ask the crew to update first). Record `PR head` as `tested head` only after a passing run; on a failure, don't call it ready, and tell me or send it to the crew. Run in the background if your provider can wake you when it ends, else in the foreground. Skip it when the only change since `tested head` is the crew's clean merge of its target that passed the crew's own tests.
 - If the project's rules name resources tests must clean up, such as cloud resources, make sure none are left running.
 
-If I ask you to babysit a crew's PR: on GitHub, follow the p3stack adapter's Babysit section (`~/.p3stack/tree/docs/harness/t3-code.md`), its Who babysits, Watching and Merge-ready parts, loading the tools it names. Send the crew blockers as thread ids or links, asking for one pass, a fresh note, and no `watch_pull_request`; never fix or push yourself. With a PR tool T3 can't watch, such as Azure DevOps, read the PR once and report.
+If I ask you to babysit a crew's PR: on GitHub, follow the p3stack adapter's Babysit section (`~/.p3stack/tree/docs/harness/t3-code.md`), loading the tools it names; its Who babysits paragraph says what differs for you, and you unwatch when you report. Send the crew blockers as review-thread ids, check names or links, asking for one pass, a fresh note, and no `watch_pull_request`; never fix or push yourself. With a PR tool T3 can't watch, such as Azure DevOps, read the PR once and report.
 
 ## Reporting to me
 - Short and plain, with the full PR link every time.
