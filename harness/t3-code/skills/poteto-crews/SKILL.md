@@ -70,6 +70,7 @@ Applying them:
    - Review: as the settings give it (see "Applying them").
    - One PR, opened with the PR tool in this repository, from the piece's branch into its target. "Put a neutral review summary (checks, and any review rounds, reviewers and findings) under the PR body's `## Verification` heading, and put long logs in a PR comment linked from there. Don't merge or complete the PR; only the owner does."
    - "Make any choice you can undo yourself, and list what you chose in your done note. Send thread <YOUR THREAD ID> only what the owner must decide or provide, such as a deploy, deleted data, spending beyond what the Proof line allows, a force-push to a shared branch, a message to someone outside the run, a change of scope or policy, or a blocker you can't get past, with t3_thread_send, `mode: "queue"`, never through your own question tool. Keep working on everything else while you wait. End your turn to wait only when nothing else is left, and repeat every open question in that final reply."
+   - "Don't call `watch_pull_request`. When asked to babysit your PR, do one pass over what's there (fix, push, reply), then send your note again."
    - "When asked to update from a branch, run `git fetch`, then: if your PR is open, retarget it to that branch if asked (if the PR tool can't, tell thread <YOUR THREAD ID> and stop), merge the branch's remote ref (such as `origin/main`) without rebasing, resolve conflicts, run the full test command, push, and send your note again. If your PR isn't open yet, make that branch your target, finish your work, then merge its remote ref and open the PR against it."
    - Last: "When done, send a short note to thread <YOUR THREAD ID> with t3_thread_send and `mode: "queue"`: the PR link, its head, each live proof run's ID, the choices you made, the review rounds run and the reviewers who ran them, and any reviewer that couldn't run. Send it again after any later push. Repeat it in your final reply. Where the project's rules forbid AI mentions in PRs, keep model names out of the PR and give them only in the note."
 6. Parallel crews must not share files; say in each prompt which crew owns what. If the project keeps a numbered decision log, have each crew number from the next free number and renumber before its PR.
@@ -86,6 +87,8 @@ Before calling it ready:
 - Run the full test suite in a temporary detached worktree at the PR head with the target's remote ref merged in (if that conflicts, ask the crew to update first). Record `PR head` as `tested head` only after a passing run; on a failure, don't call it ready, and tell me or send it to the crew. Run in the background if your provider can wake you when it ends, else in the foreground. Skip it when the only change since `tested head` is the crew's clean merge of its target that passed the crew's own tests.
 - If the project's rules name resources tests must clean up, such as cloud resources, make sure none are left running.
 
+If I ask you to babysit a crew's PR: on GitHub, follow the p3stack adapter's Babysit section (`~/.p3stack/tree/docs/harness/t3-code.md`), loading the tools it names; its Who babysits paragraph says what differs for you, and you unwatch when you report. Send the crew blockers as review-thread ids, check names or links, asking for one pass, a fresh note, and no `watch_pull_request`; never fix or push yourself. With a PR tool T3 can't watch, such as Azure DevOps, read the PR once and report.
+
 ## Reporting to me
 - Short and plain, with the full PR link every time.
 - Decisions as numbered options, recommendation first, so I can answer "1a 2b".
@@ -95,7 +98,7 @@ Before calling it ready:
 
 ## After I complete a PR
 - Check with the PR tool that it merged, at the piece's `PR head`. If it was closed or abandoned unmerged, or the head differs, tell me and clean up nothing until I say.
-- Stop any background check on it and remove its temporary worktree.
+- Stop any background check or watch on it (`unwatch_pull_request`) and remove its temporary worktree.
 - `git fetch <remote>` and fast-forward the default branch in the root.
 - For each open piece stacked on it: set its target to the default branch's bare name, and ask its crew (`mode: "auto"`) to update from that branch, retargeting its PR if open.
 - Ask the next open PR's crew to update from the default branch, renumbering colliding decision-log entries if the project keeps a numbered decision log. Never push to a crew's branch yourself.
