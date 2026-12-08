@@ -350,7 +350,21 @@ A worktree seat leaves its `t3/<slug>` branch and its worktree under `~/.t3/work
 | `.cursor/rules/*.mdc`, always-applied rules | `AGENTS.md`, or `CLAUDE.md` for Claude-only rules. The models file is the exception. See Models. |
 | `~/.cursor/rules/pstack-models.mdc` | `~/.p3stack/pstack-models.md` (Windows `%USERPROFILE%\.p3stack\pstack-models.md`). Read it yourself; nothing loads it. A real `~/.cursor/rules/pstack-models.mdc`, and upstream's `~/.claude/rules/pstack-models.md`, are upstream's files, not this one. See Models. |
 | `https://github.com/cursor/plugins/blob/main/pstack/<path>` | `<p3stack>/<path>` when that file exists. Read the local copy and never fetch it. Give the user the URL when they need a link. |
-| Transcripts in `~/.cursor/projects/<slug>/agent-transcripts/` | `t3_thread_read(threadId, view:"activity")` on your own thread and your child threads, and `t3_thread_search` for earlier threads in this project. There is no provider-native transcript fallback in v1. |
+| Transcripts in `~/.cursor/projects/<slug>/agent-transcripts/` | T3's thread records, for every provider. See Transcripts. |
+
+## Transcripts
+
+T3 records every thread it runs, whatever the provider, so a skill that reads transcripts reads T3 threads instead (Claude: load `t3_thread_list`, `t3_thread_read` and `t3_thread_search` with ToolSearch `select:`).
+- **This project's chats.** "The active workspace's `agent-transcripts/` directory" is the current T3 project. `t3_thread_list` lists its threads newest first by `updatedAt`, settled ones included; page with `cursor`. That order stands in for `ls -t`. `t3_thread_search` finds threads by title, branch, PR or message text, but skips subagent threads and isn't exhaustive, so use it to narrow, never to prove a thread doesn't exist. Never pass `allProjects` or another `projectId` unless the user asks; that is the "don't glob across `~/.cursor/projects/*/`" rule.
+- **Which is which.** Your own thread is `currentThreadId` in `t3_thread_list`'s result ("the current chat"). Subagent threads have `relationshipToParent: "subagent"` and show only with `includeSubagents: true`; a run's seats are those whose `parentThreadId` is its lead's thread. A thread's id stands in for the chat UUID when citing it.
+- **Reading one.** `t3_thread_read` with `view:"activity"` gives every item: messages, reasoning, tool calls with their input and output, and shell commands with their output. It reads newest first, at most 100 items a page; page back with `beforePosition`, or from the start with `afterPosition:-1` then `nextPosition`. Skim with a small `maxCharsPerItem`, then read one item in full with its `itemId` and `textOffset`. `view:"messages"` gives only the messages. Reading a child's final result marks it delivered and can swallow its wake, so read an open run's seat threads only as Collect allows.
+- **Files actually opened.** Count a file as opened only when an activity item opened it:
+  - Claude, Grok Build and Antigravity: a `dynamic_tool` item whose `toolName` is `Read` names the path in its `input`. Searches are `Grep` or `file_search` items.
+  - Codex has no file tool. Its reads and searches are `command_execution` items, such as `Get-Content`, `cat`, `sed -n` or `rg`, with the path in the command text.
+  - Any provider can open a file from a shell command, so check `command_execution` items for every provider.
+
+  A path named only in the thread's first `user_message` (the brief), or in reasoning, was not opened.
+- **Sessions outside T3.** A chat run in a provider's own CLI or desktop app isn't in T3. Skills read only T3 threads; if the user asks about such a session, say it isn't in T3 and ask them to paste what matters.
 
 ## Windows
 
