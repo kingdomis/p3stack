@@ -69,19 +69,25 @@ const TERMS = [
 const ROUTE_KEY = "Run another pstack skill";
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const AGENT_FILE = /^agents\/.*\.md$/;
-const AGENT_FRONTMATTER = /^(---\n)([\s\S]*?)(\n---(?:\n|$))/;
+const AGENT_FRONTMATTER = /^(---[ \t]*\n)([\s\S]*?)(\n(?:---|\.\.\.)[ \t]*(?:\n|$))/;
+const AGENT_MODEL_LINE = /^(?:model|"model"|'model')[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/gm;
 const UPSTREAM_AGENT_MODEL_REWRITES = new Map([["claude-opus-5-5-xhigh-fast", "inherit"]]);
 const CLAUDE_AGENT_MODELS = new Set(["inherit", "opus", "sonnet", "haiku", "fable"]);
-const CLAUDE_MODEL_ID = /^claude-(?:[a-z]+-\d|\d+(?:-\d+)*-[a-z]+)(?:-[a-z0-9]+)*$/;
-const CLAUDE_EFFORT_SUFFIX = /-(?:minimal|low|medium|high|xhigh|max|ultrathink|thinking)(?:-fast)?$|-fast$/;
+const CLAUDE_MODEL_ID = /^claude-(?:[a-z]+-\d+(?:-\d+)*|\d+(?:-\d+)*-[a-z]+)(?:-(?:\d{8}|latest))?$/;
 
-const parseFrontmatterValue = (raw) => raw.trim().replace(/^(["'])(.*)\1$/, "$2");
-const isValidClaudeAgentModel = (value) =>
-  CLAUDE_AGENT_MODELS.has(value) || (CLAUDE_MODEL_ID.test(value) && !CLAUDE_EFFORT_SUFFIX.test(value));
+function parseFrontmatterValue(raw = "") {
+  const trimmed = raw.trim();
+  const dbl = trimmed.match(/^"([^"]*)"(?:\s+#.*)?$/);
+  if (dbl) return dbl[1];
+  const sgl = trimmed.match(/^'([^']*)'(?:\s+#.*)?$/);
+  if (sgl) return sgl[1];
+  return trimmed.replace(/(?:^|\s+)#.*$/, "");
+}
+const isValidClaudeAgentModel = (value) => CLAUDE_AGENT_MODELS.has(value) || CLAUDE_MODEL_ID.test(value);
 
 function rewriteAgentModel(body) {
   return body.replace(AGENT_FRONTMATTER, (_, open, frontmatter, close) => {
-    const updated = frontmatter.replace(/^model:(.*)$/gm, (line, raw) => {
+    const updated = frontmatter.replace(AGENT_MODEL_LINE, (line, raw) => {
       const replacement = UPSTREAM_AGENT_MODEL_REWRITES.get(parseFrontmatterValue(raw));
       return replacement ? `model: ${replacement}` : line;
     });
@@ -89,15 +95,16 @@ function rewriteAgentModel(body) {
   });
 }
 
-function invalidAgentModels(body) {
-  const frontmatter = body.match(AGENT_FRONTMATTER)?.[2];
-  if (!frontmatter) return [];
-  const invalid = [];
-  for (const [, raw] of frontmatter.matchAll(/^model:(.*)$/gm)) {
+function agentModelProblems(body) {
+  const match = body.match(AGENT_FRONTMATTER);
+  if (!match) return /^\uFEFF?---/.test(body) ? ["unreadable frontmatter"] : [];
+  const lines = [...match[2].matchAll(AGENT_MODEL_LINE)];
+  const issues = lines.length > 1 ? ["duplicate frontmatter model key"] : [];
+  for (const [, raw] of lines) {
     const value = parseFrontmatterValue(raw);
-    if (!isValidClaudeAgentModel(value)) invalid.push(value);
+    if (!isValidClaudeAgentModel(value)) issues.push(`unsupported Claude agent model ${JSON.stringify(value)}`);
   }
-  return invalid;
+  return issues;
 }
 
 function git(args, input) {
@@ -425,8 +432,8 @@ for (const [path, entry] of files) {
   rendered.set(`${TREE}/${path}`, entry);
   if (!path.endsWith(".md")) continue;
   if (AGENT_FILE.test(path)) {
-    for (const value of invalidAgentModels(entry.bytes.toString("utf8"))) {
-      badModels.push(`${OUT}/${TREE}/${path} has unsupported Claude agent model ${JSON.stringify(value)}`);
+    for (const issue of agentModelProblems(entry.bytes.toString("utf8"))) {
+      badModels.push(`${OUT}/${TREE}/${path} has ${issue}`);
     }
   }
   if (entry.fork || entry.teamKit) {
@@ -481,8 +488,8 @@ if (process.argv.includes("--check")) {
     else {
       if (!have.equals(entry.bytes)) drift.push(`${repoPath(path)}: working tree differs from the render`);
       if (path.startsWith(`${TREE}/`) && AGENT_FILE.test(path.slice(TREE.length + 1))) {
-        for (const value of invalidAgentModels(have.toString("utf8").replace(/\r\n/g, "\n"))) {
-          drift.push(`${repoPath(path)}: unsupported Claude agent model ${JSON.stringify(value)}`);
+        for (const issue of agentModelProblems(have.toString("utf8").replace(/\r\n/g, "\n"))) {
+          drift.push(`${repoPath(path)}: ${issue}`);
         }
       }
     }
