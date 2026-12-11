@@ -134,6 +134,29 @@ foreach ($dir in $ClaudeConfigDirs) {
       }
     } catch { $problems.Add("can't read ${installed}: $($_.Exception.Message)") }
   }
+  $claudeSettings = Join-Path $dir 'settings.json'
+  if (Test-Path -LiteralPath $claudeSettings -PathType Leaf) {
+    $doc = $null
+    try {
+      $raw = Get-Content -LiteralPath $claudeSettings -Raw
+      if (-not [string]::IsNullOrWhiteSpace($raw)) {
+        $doc = [Text.Json.JsonDocument]::Parse($raw)
+        $envElem = [Text.Json.JsonElement]::new()
+        if ($doc.RootElement.ValueKind -eq 'Object' -and $doc.RootElement.TryGetProperty('env', [ref]$envElem) -and $envElem.ValueKind -eq 'Object') {
+          $val = $null
+          foreach ($prop in $envElem.EnumerateObject()) {
+            if ($prop.Name.Equals('CLAUDE_CODE_SUBAGENT_MODEL', [StringComparison]::OrdinalIgnoreCase)) {
+              $val = if ($prop.Value.ValueKind -eq 'String') { $prop.Value.GetString() } else { $null }
+            }
+          }
+          if (-not [string]::IsNullOrWhiteSpace($val)) {
+            $warnings.Add("$claudeSettings sets env.CLAUDE_CODE_SUBAGENT_MODEL to '$val'. Native Claude helpers with no model field started without a model parameter run on '$val' instead of their caller's model. Whether it overrides model: inherit is not live-verified here. Remove CLAUDE_CODE_SUBAGENT_MODEL from env in $claudeSettings to undo this.")
+          }
+        }
+      }
+    } catch { $warnings.Add("can't read ${claudeSettings} to check CLAUDE_CODE_SUBAGENT_MODEL: $($_.Exception.Message)") }
+    finally { if ($doc) { $doc.Dispose() } }
+  }
   # A p3stack marketplace registered from anywhere but this checkout belongs to someone else: never update or reinstall it.
   if (Get-Command claude -ErrorAction SilentlyContinue) {
     $list = Invoke-Claude $dir @('plugin', 'marketplace', 'list', '--json')

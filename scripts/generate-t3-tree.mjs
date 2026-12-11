@@ -3,8 +3,9 @@
 // Forked from cursor/plugins scripts/generate-pstack-harness-trees.mjs (commit in t3/upstream.json).
 // Changes from upstream: repo-root sources from `git ls-files`, CRLF normalized on read, modes from the
 // git index, synthesized p3stack manifests, the `gemini-` term, an index-aware `--check`, fork-owned skills
-// from t3/skills, and cursor-team-kit skills vendored byte-identical in t3/team-kit/skills. Both render into the
-// tree's skills/ next to upstream's.
+// from t3/skills, cursor-team-kit skills vendored byte-identical in t3/team-kit/skills (both render into the
+// tree's skills/ next to upstream's), and agent frontmatter model rewriting (upstream Cursor slugs to `inherit`)
+// with emitted `model:` validation.
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -67,6 +68,45 @@ const TERMS = [
 ];
 const ROUTE_KEY = "Run another pstack skill";
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const AGENT_FILE = /^agents\/.*\.md$/;
+const AGENT_FRONTMATTER = /^(---[ \t]*\n)(?:([\s\S]*?)\n)?((?:---|\.\.\.)[ \t]*(?:\n|$))/;
+const AGENT_MODEL_LINE = /^(?:model|"model"|'model')[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/gm;
+const UPSTREAM_AGENT_MODEL_REWRITES = new Map([["claude-opus-5-5-xhigh-fast", "inherit"]]);
+const CLAUDE_AGENT_MODELS = new Set(["inherit", "opus", "sonnet", "haiku", "fable"]);
+const CLAUDE_MODEL_ID = /^claude-(?:[a-z]+-\d+(?:-\d+)*|\d+(?:-\d+)*-(?:opus|sonnet|haiku|fable))(?:-(?:\d{8}|latest))?$/;
+
+function parseFrontmatterValue(raw = "") {
+  const trimmed = raw.trim();
+  const dbl = trimmed.match(/^"([^"]*)"(?:\s+#.*)?$/);
+  if (dbl) return dbl[1];
+  const sgl = trimmed.match(/^'([^']*)'(?:\s+#.*)?$/);
+  if (sgl) return sgl[1];
+  return trimmed.replace(/(?:^|\s+)#.*$/, "");
+}
+const isValidClaudeAgentModel = (value) => CLAUDE_AGENT_MODELS.has(value) || CLAUDE_MODEL_ID.test(value);
+
+function rewriteAgentModel(body) {
+  return body.replace(AGENT_FRONTMATTER, (_, open, frontmatter, close) => {
+    if (frontmatter === undefined) return `${open}${close}`;
+    const updated = frontmatter.replace(AGENT_MODEL_LINE, (line, raw) => {
+      const replacement = UPSTREAM_AGENT_MODEL_REWRITES.get(parseFrontmatterValue(raw));
+      return replacement ? `model: ${replacement}` : line;
+    });
+    return `${open}${updated}\n${close}`;
+  });
+}
+
+function agentModelProblems(body) {
+  const match = body.match(AGENT_FRONTMATTER);
+  if (!match) return /^\uFEFF?---/.test(body) ? ["unreadable frontmatter"] : [];
+  const lines = [...(match[2] ?? "").matchAll(AGENT_MODEL_LINE)];
+  const issues = lines.length > 1 ? ["duplicate frontmatter model key"] : [];
+  for (const [, raw] of lines) {
+    const value = parseFrontmatterValue(raw);
+    if (!isValidClaudeAgentModel(value)) issues.push(`unsupported Claude agent model ${JSON.stringify(value)}`);
+  }
+  return issues;
+}
 
 function git(args, input) {
   return execFileSync("git", args, { cwd: PSTACK, input, maxBuffer: 1 << 28, encoding: "buffer" });
@@ -370,7 +410,7 @@ function render() {
   for (const path of MANIFESTS) files.set(path, { bytes: json, executable: false, binary: false });
   for (const [path, entry] of files) {
     if (!path.endsWith(".md")) continue;
-    const body = entry.bytes.toString("utf8").replace(LINK, (link, href) => {
+    let body = entry.bytes.toString("utf8").replace(LINK, (link, href) => {
       // Upstream pstack on GitHub has no fork-owned or cursor-team-kit files, so their links are never rewritten.
       if (entry.fork || entry.teamKit) return link;
       const target = resolve(path, href);
@@ -379,6 +419,7 @@ function render() {
       const kind = statSync(join(PSTACK, target)).isDirectory() ? "tree" : "blob";
       return `](${GITHUB}/${kind}/main/pstack/${target}${href.slice(href.search(/[#?]|$/))})`;
     });
+    if (AGENT_FILE.test(path)) body = rewriteAgentModel(body);
     entry.bytes = Buffer.from(body);
   }
   return files;
@@ -386,10 +427,16 @@ function render() {
 
 const files = render();
 const rendered = new Map([["README.md", { bytes: Buffer.from(README), executable: false }]]);
+const badModels = [];
 const dangling = [];
 for (const [path, entry] of files) {
   rendered.set(`${TREE}/${path}`, entry);
   if (!path.endsWith(".md")) continue;
+  if (AGENT_FILE.test(path)) {
+    for (const issue of agentModelProblems(entry.bytes.toString("utf8"))) {
+      badModels.push(`${OUT}/${TREE}/${path} has ${issue}`);
+    }
+  }
   if (entry.fork || entry.teamKit) {
     for (const href of forkDeadLinks(path, entry.bytes.toString("utf8"), files)) {
       const owner = entry.fork ? FORK_SKILLS : path.startsWith("skills/") ? TEAM_KIT_SKILLS : TEAM_KIT;
@@ -402,7 +449,7 @@ for (const [path, entry] of files) {
     if (target && !has(files, target)) dangling.push(`${OUT}/${TREE}/${path} links to ${href}, which is not in the tree`);
   }
 }
-if (dangling.length > 0) fail(dangling);
+if (badModels.length > 0 || dangling.length > 0) fail([...badModels, ...dangling]);
 
 const objectFormat = git(["rev-parse", "--show-object-format"]).toString().trim();
 const blobId = (bytes) => createHash(objectFormat).update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
@@ -439,7 +486,14 @@ if (process.argv.includes("--check")) {
     const have = isFile ? readFileSync(full) : undefined;
     const want = staged.get(repoPath(path));
     if (!have) drift.push(`${repoPath(path)}: ${existsSync(full) ? "not a file" : "missing"} in the working tree`);
-    else if (!have.equals(entry.bytes)) drift.push(`${repoPath(path)}: working tree differs from the render`);
+    else {
+      if (!have.equals(entry.bytes)) drift.push(`${repoPath(path)}: working tree differs from the render`);
+      if (path.startsWith(`${TREE}/`) && AGENT_FILE.test(path.slice(TREE.length + 1))) {
+        for (const issue of agentModelProblems(have.toString("utf8").replace(/\r\n/g, "\n"))) {
+          drift.push(`${repoPath(path)}: ${issue}`);
+        }
+      }
+    }
     if (!want) drift.push(`${repoPath(path)}: not in the index`);
     else {
       if (want.sha !== blobId(entry.bytes)) drift.push(`${repoPath(path)}: index differs from the render`);
