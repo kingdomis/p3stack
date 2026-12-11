@@ -134,6 +134,17 @@ foreach ($dir in $ClaudeConfigDirs) {
       }
     } catch { $problems.Add("can't read ${installed}: $($_.Exception.Message)") }
   }
+  $claudeSettings = Join-Path $dir 'settings.json'
+  if (Test-Path -LiteralPath $claudeSettings -PathType Leaf) {
+    try {
+      $claudeConfig = Get-Content -LiteralPath $claudeSettings -Raw | ConvertFrom-Json
+      $envBlock = if ($claudeConfig -is [PSCustomObject]) { $claudeConfig.PSObject.Properties['env']?.Value } else { $null }
+      $val = if ($envBlock -is [PSCustomObject]) { $envBlock.PSObject.Properties['CLAUDE_CODE_SUBAGENT_MODEL']?.Value } else { $null }
+      if ($null -ne $val -and -not [string]::IsNullOrWhiteSpace("$val")) {
+        $warnings.Add("$claudeSettings sets env.CLAUDE_CODE_SUBAGENT_MODEL to '$val'. Native Claude helpers started without a model parameter run on '$val' instead of their caller's model. Remove CLAUDE_CODE_SUBAGENT_MODEL from env in $claudeSettings to undo this and inherit the caller's model.")
+      }
+    } catch { $warnings.Add("can't read ${claudeSettings} to check CLAUDE_CODE_SUBAGENT_MODEL: $($_.Exception.Message)") }
+  }
   # A p3stack marketplace registered from anywhere but this checkout belongs to someone else: never update or reinstall it.
   if (Get-Command claude -ErrorAction SilentlyContinue) {
     $list = Invoke-Claude $dir @('plugin', 'marketplace', 'list', '--json')
