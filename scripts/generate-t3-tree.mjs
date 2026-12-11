@@ -69,11 +69,11 @@ const TERMS = [
 const ROUTE_KEY = "Run another pstack skill";
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const AGENT_FILE = /^agents\/.*\.md$/;
-const AGENT_FRONTMATTER = /^(---[ \t]*\n)([\s\S]*?)(\n(?:---|\.\.\.)[ \t]*(?:\n|$))/;
+const AGENT_FRONTMATTER = /^(---[ \t]*\n)(?:([\s\S]*?)\n)?((?:---|\.\.\.)[ \t]*(?:\n|$))/;
 const AGENT_MODEL_LINE = /^(?:model|"model"|'model')[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/gm;
 const UPSTREAM_AGENT_MODEL_REWRITES = new Map([["claude-opus-5-5-xhigh-fast", "inherit"]]);
 const CLAUDE_AGENT_MODELS = new Set(["inherit", "opus", "sonnet", "haiku", "fable"]);
-const CLAUDE_MODEL_ID = /^claude-(?:[a-z]+-\d+(?:-\d+)*|\d+(?:-\d+)*-[a-z]+)(?:-(?:\d{8}|latest))?$/;
+const CLAUDE_MODEL_ID = /^claude-(?:[a-z]+-\d+(?:-\d+)*|\d+(?:-\d+)*-(?:opus|sonnet|haiku|fable))(?:-(?:\d{8}|latest))?$/;
 
 function parseFrontmatterValue(raw = "") {
   const trimmed = raw.trim();
@@ -87,18 +87,19 @@ const isValidClaudeAgentModel = (value) => CLAUDE_AGENT_MODELS.has(value) || CLA
 
 function rewriteAgentModel(body) {
   return body.replace(AGENT_FRONTMATTER, (_, open, frontmatter, close) => {
+    if (frontmatter === undefined) return `${open}${close}`;
     const updated = frontmatter.replace(AGENT_MODEL_LINE, (line, raw) => {
       const replacement = UPSTREAM_AGENT_MODEL_REWRITES.get(parseFrontmatterValue(raw));
       return replacement ? `model: ${replacement}` : line;
     });
-    return `${open}${updated}${close}`;
+    return `${open}${updated}\n${close}`;
   });
 }
 
 function agentModelProblems(body) {
   const match = body.match(AGENT_FRONTMATTER);
   if (!match) return /^\uFEFF?---/.test(body) ? ["unreadable frontmatter"] : [];
-  const lines = [...match[2].matchAll(AGENT_MODEL_LINE)];
+  const lines = [...(match[2] ?? "").matchAll(AGENT_MODEL_LINE)];
   const issues = lines.length > 1 ? ["duplicate frontmatter model key"] : [];
   for (const [, raw] of lines) {
     const value = parseFrontmatterValue(raw);
